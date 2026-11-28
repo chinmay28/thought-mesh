@@ -124,6 +124,14 @@ a {
 
 /* Developer credit mark. The artwork is a dark badge of its own, so it stays
    dark in both themes and is separated from the nav by a hairline. */
+.app__app-settings {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
 .app__dev {
   display: inline-flex;
   flex: none;

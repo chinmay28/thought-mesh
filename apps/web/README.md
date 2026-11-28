@@ -24,5 +24,9 @@ Notable corners:
   home page opens on. No name field: the first line of the body becomes the
   file stem, and a taken name walks " 2", " 3" … rather than stopping to ask.
   `/new` is still there for a note that wants a name or a folder of its own.
+- `src/lib/nativeApp.ts` + `src/components/AppSettingsButton.tsx` — the hook
+  for the Android app: `window.thoughtmeshApp`, defined by the app's page
+  bridge, shows a ⚙ in the header that opens the app's own settings. A browser
+  has no such object, and nothing changes there.
 - `src/pages/GraphPage.tsx` — deterministic force layout rendered as SVG.
 - The service worker never caches `/api` (see `vite.config.ts`).
