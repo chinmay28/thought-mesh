@@ -21,8 +21,9 @@ Packages:
   0600 JSON file outside the vault (`cloud.Store`).
 - `internal/api` — the HTTP layer; wire contract pinned by `api_test.go` and
   `cloud_test.go`.
-- `internal/version` — calendar version `vYEAR.MONTH.<commit count>`; patch
-  stamped at link time (see `scripts/version.mjs` at the repo root).
+- `internal/version` — calendar version `vYEAR.MONTH.<commit count>`; the
+  commit's month (`Date`) and count (`Patch`) are stamped at link time (see
+  `scripts/version.mjs --ldflags` at the repo root).
 - `cmd/thoughtmesh` — CLI (`serve`, `version`, `help`), embeds `webdist/`.
 
 Build the deployable binary from the repo root with `npm run build` (compiles

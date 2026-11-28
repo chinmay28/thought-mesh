@@ -421,12 +421,15 @@ the notes went to Dropbox. So is a run the user annotated.
 ## 8. Versioning, releases, deployment
 
 - **Calendar versioning `vYEAR.MONTH.<commit count>`** (the scheme from
-  sand-vault): `Year`/`Month` are hand-bumped constants in
-  `server/internal/version/version.go` — deliberately not the build clock,
-  which would move the version without a commit — and the patch number is the
-  git commit count. `scripts/version.mjs` is the only assembler; it feeds
-  `-ldflags -X` for the binary and Vite `define` for the bundle, so the app
-  header and `/api/health` always agree. The month is never zero-padded (that
+  sand-vault): YEAR.MONTH is the month of HEAD's committer date, in the
+  committer's own timezone — nothing to bump, and deliberately not the build
+  clock, which would move the version without a commit — and the patch number
+  is the git commit count. `scripts/version.mjs` is the only assembler; its
+  `--ldflags` stamps `version.Patch` and `version.Date` into the binary, Vite's
+  `define` inlines the string into the bundle, and the release passes it to
+  Gradle for the APK, so the app header, `/api/health` and the Android app
+  always agree. An unstamped `go build` reports the build clock's month and
+  patch `0`. The month is never zero-padded (that
   keeps tags valid semver); shallow clones are refused (they'd silently
   report patch 1); patch `0` marks an unstamped dev build.
 - **Releases** (`.github/workflows/release.yml`): pushing a `v*` tag or a

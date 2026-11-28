@@ -139,13 +139,14 @@ npm run typecheck    # tsc --noEmit + `go vet`
 
 Calendar-based: `vYEAR.MONTH.<commit count>` — every commit is a patch
 release, so `v2026.8.311` is the 311th commit on the 2026.8 line. Year and
-month are source constants in
-[`server/internal/version/version.go`](./server/internal/version/version.go),
-bumped by hand when a release line opens (never taken from the build clock);
-the patch number is the git commit count, stamped into the binary and the web
-bundle at build time by [`scripts/version.mjs`](./scripts/version.mjs). The
-version in the app header and in `/api/health` always agree; a version ending
-in `.0` is an unstamped development build.
+month are the month of the commit being built (its committer date, in the
+committer's own timezone), so there is nothing to bump and a rebuild of an old
+commit still names what it shipped as; it is never the build clock. The patch
+number is the git commit count. Both are stamped into the binary, the web
+bundle and the Android app at build time by
+[`scripts/version.mjs`](./scripts/version.mjs), so the app header,
+`/api/health` and the APK always agree; a version ending in `.0` is an
+unstamped development build.
 
 ## License
 

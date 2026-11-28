@@ -456,14 +456,16 @@ build_src() {
   mkdir -p "$WEBDIST_DIR"
   cp -r "$SRC_DIR/apps/web/dist/." "$WEBDIST_DIR/"
   chown -R "$SVC_USER" "$WEBDIST_DIR" 2>/dev/null || true
-  # Version patch number = the commit count (see scripts/version.mjs). Run it
-  # as the service user like every other build step: git refuses to read a
-  # repo owned by someone else, so asking as root would silently yield 0.
-  # Falls back to 0 — the "unstamped build" marker — if it can't be known.
-  patch="$(as_svc node "$SRC_DIR/scripts/version.mjs" --patch 2>/dev/null || echo 0)"
+  # The version = the commit's month and the commit count (see
+  # scripts/version.mjs, whose --ldflags prints the -X flags that stamp both).
+  # Run it as the service user like every other build step: git refuses to
+  # read a repo owned by someone else, so asking as root would silently yield
+  # patch 0. Falls back to no stamp — the "unstamped build" marker — if it
+  # can't be known.
+  vflags="$(as_svc node "$SRC_DIR/scripts/version.mjs" --ldflags 2>/dev/null || true)"
   # CGO_ENABLED=0 → fully static binary (no cgo anywhere in the tree).
   as_svc env PATH="$GO_DIR:$PATH" CGO_ENABLED=0 \
-    sh -c "cd '$SRC_DIR/server' && go build -trimpath -ldflags '-s -w -X github.com/chinmay28/thought-mesh/server/internal/version.Patch=$patch' -o '$SERVER_BIN' ./cmd/thoughtmesh"
+    sh -c "cd '$SRC_DIR/server' && go build -trimpath -ldflags '-s -w $vflags' -o '$SERVER_BIN' ./cmd/thoughtmesh"
   [ -x "$SERVER_BIN" ] || die "build produced no server binary"
 }
 if [ "$INSTALL_MODE" = release ]; then

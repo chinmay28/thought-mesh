@@ -304,16 +304,22 @@ editor is a plain textarea with a toolbar and a `[[` autocomplete chip bar (see
 
 ### Versioning is the calendar `vYEAR.MONTH.<commit count>`
 
-The scheme and tooling come from sand-vault (github.com/chinmay28/sand-vault):
-`Year`/`Month` are consts in `server/internal/version/version.go`, bumped by
-hand when a release line opens — deliberately **not** read from the build
-clock, which would move the version without a commit (keep them as plain
-`Year = 2026` lines — `scripts/version.mjs` parses them by regex, and rejects
-a month outside 1–12). The month is never zero-padded; that keeps the tag
-valid semver. The patch number is the commit count, stamped at build time
-(`-ldflags -X …version.Patch=` for the binary, Vite `define` for the bundle).
-An unstamped build reports patch `0`. **Don't assert the literal version
-string in a test** (the shape is pinned by `internal/version/version_test.go`). The count needs the full commit
+The scheme and tooling come from sand-vault / SandHarbor: YEAR.MONTH is the
+month of HEAD's **committer date, in the committer's own timezone**
+(`git log -1 --format=%cI`, first seven characters), and the patch number is
+the commit count (`git rev-list --count HEAD`). There are no constants to
+bump: the line moves by itself with the first commit of a new month, and it is
+**never the build clock**, so a rebuild of an old commit still names what it
+shipped as. The month is never zero-padded; that keeps the tag valid semver.
+`scripts/version.mjs` is the one place it is assembled: `--patch`, `--date`
+and `--ldflags` (the `-X …version.Patch=… -X …version.Date=…` flags every Go
+build stamps: `build:server`, `quickstart.sh`, the release workflow, the
+Android app's Gradle build), Vite's `define` inlines the string into the
+bundle (`apps/web/build-version.ts`), and the release passes it to Gradle as
+`-PappVersionName/-PappVersionCode` for the APK. An unstamped `go build`
+reports the build clock's month and patch `0`. **Don't assert the literal
+version string in a test** (the shape is pinned by
+`internal/version/version_test.go`). The count needs the full commit
 graph: `version.mjs` refuses a shallow repo, `quickstart.sh` clones with
 `--filter=blob:none`, the release workflow checks out with `fetch-depth: 0` —
 keep all three, and don't reintroduce `--depth 1` anywhere that feeds a build.
