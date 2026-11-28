@@ -437,11 +437,15 @@ the notes went to Dropbox. So is a run the user annotated.
   patch `0`. The month is never zero-padded (that
   keeps tags valid semver); shallow clones are refused (they'd silently
   report patch 1); patch `0` marks an unstamped dev build.
-- **Releases** (`.github/workflows/release.yml`): pushing a `v*` tag or a
-  `release/v*` branch builds static `linux/{arm64,amd64}` binaries with the
-  PWA embedded, publishes them with `.sha256` files, takes the body from the
-  matching `## <tag>` section of `CHANGELOG.md`, and refuses a tag that
-  doesn't equal the version that commit builds.
+- **Releases** (`.github/workflows/release.yml`): a push to `main` whose
+  version has a `## <version>` section in `CHANGELOG.md` — or a `v*` tag, a
+  `release/v*` branch, or a manual dispatch, which fail without one — builds
+  static `linux/{arm64,amd64}` binaries with the PWA embedded and the Android
+  app (`thought-mesh.apk`, a fixed name, signed with the shared Harbor release
+  key when the secrets are there), publishes them with `.sha256` files and a
+  `SHA256SUMS`, takes the body from that changelog section, and refuses patch
+  0 and a tag that doesn't equal the version that commit builds. Work in
+  progress is described under `## Unreleased`, which never matches.
 - **Deployment** (`scripts/quickstart.sh`): one command installs or upgrades
   a hardened systemd service, from source or from a release asset. Idempotent
   and data-safe: the vault lives outside the source tree, is tar-snapshotted
@@ -450,6 +454,36 @@ the notes went to Dropbox. So is a run the user annotated.
   service and the installed code but never the data directory — deleting
   notes is left to a command the user types. The reference unit is
   `deploy/thoughtmesh.service`.
+
+### The Android app
+
+`apps/android` is the web client in a web view, in front of either a server on
+another machine or the same `thoughtmesh` binary run on the phone
+(`GOOS=android GOARCH=arm64 CGO_ENABLED=0`, packaged as `libthoughtmesh.so`
+and supervised by a foreground service). Its design is in
+[`apps/android/README.md`](../apps/android/README.md), its guide in
+[`android.md`](./android.md). What the server gained for it is additive and
+inert unless used:
+
+- `--discovery-port` (`THOUGHTMESH_DISCOVERY_PORT`, default 8882; 0 turns it
+  off) and `--name` (`THOUGHTMESH_NAME`): `internal/discovery` answers the
+  app's UDP broadcast `THOUGHTMESH-DISCOVER/1` with the web port, a name and
+  the version — only to private addresses, never on a loopback bind. It
+  authorizes nothing, and gives away nothing a port scan wouldn't.
+- `THOUGHTMESH_DNS_FILE` / `THOUGHTMESH_DNS` / `THOUGHTMESH_TZ`
+  (`internal/hostenv`): a phone has no `/etc/resolv.conf` and Go starts there
+  in UTC, so the app names the network's DNS servers in a file it keeps
+  current and passes the phone's zone. Without them Dropbox sync could not
+  resolve a name.
+
+The phone keeps the server's rules: the vault is `--vault <app files>/vault`,
+the cloud settings `--cloud-settings` beside it, never in it. A phone has no
+`git`, so history is off there exactly as on any machine without it — the
+server degrades by itself (§7) and cloud sync keeps its pre-sync zip backups
+instead. The app adds a share target (text or a link → a new note, or a
+paragraph appended to today's note, via `POST`/`PUT /api/notes` with
+`base_mtime_ms`, so a concurrent edit is never overwritten) and launcher
+shortcuts to `/today` and the composer; no new endpoint was needed.
 
 ## 9. Trust model
 
@@ -487,6 +521,12 @@ and the OAuth redirect flow requires it.
 - Web tests (vitest, jsdom, globals off) cover the markdown renderer —
   including "raw HTML never renders", "code fences stay literal" and
   "frontmatter is not content" — the folder picker, and the time helpers.
+- The Android app's decisions live in `apps/android/core`, plain Kotlin with
+  JUnit tests, several of which read the other side's source to stay honest:
+  the server's flags and variables (`ServerLaunchTest`), the discovery
+  constants, the web composer's note-naming cases (`NoteNameTest`) and the
+  developer badge's keyframes. `cmd/thoughtmesh-icons` fails when a committed
+  Android icon drifts from `icon.svg`.
 - Golden rule inherited from the versioning scheme: never assert the literal
   version string; its *shape* is pinned by `internal/version/version_test.go`.
 

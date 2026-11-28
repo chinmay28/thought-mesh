@@ -15,6 +15,9 @@ writes the same notes.
   markdown files are the single source of truth — there is no database.**
 - `apps/web` (`@thoughtmesh/web`) — a mobile-friendly, installable **PWA**
   (Vite + React) that talks to the server over HTTP and behaves like an app.
+- `apps/android` — the **Android app**: the web client in a web view, over a
+  server elsewhere or the same server binary run on the phone. See "The
+  Android app" below.
 
 There is **no auth** by design: the server runs on a trusted network
 (LAN/Tailscale/VPN). This repo deliberately mirrors the conventions of its
@@ -37,6 +40,7 @@ npm install          # Node >= 20.10 (build/dev tooling for the web workspace)
 npm test             # vitest (web) AND `go test ./...` (server)
 npm run build        # web bundle + `go build` → server/bin/thoughtmesh
 npm run typecheck    # tsc --noEmit + `go vet`
+npm run icons        # regenerate the Android icons from apps/web/public/icon.svg
 ```
 
 Go-only iteration (fast):
@@ -327,13 +331,59 @@ graph: `version.mjs` refuses a shallow repo, `quickstart.sh` clones with
 `--filter=blob:none`, the release workflow checks out with `fetch-depth: 0` —
 keep all three, and don't reintroduce `--depth 1` anywhere that feeds a build.
 
-Pushing a `v*` tag — or a `release/v*` branch — runs
-`.github/workflows/release.yml`: static `linux/<arch>` binaries (`GOARCHES` in
-that file) with the PWA embedded, a `.sha256` beside each, release body from
-the matching `## <tag>` section of `CHANGELOG.md`. It refuses to publish if the
-tag isn't the version that commit builds. `scripts/quickstart.sh` with
-`THOUGHTMESH_INSTALL=release` consumes exactly those assets — the asset names
-are the contract between the two.
+`.github/workflows/release.yml` runs on pushes to `main`, `v*` tags,
+`release/v*` branches and manual dispatch. The gate is a `## <version>`
+section in `CHANGELOG.md` naming the commit's own version: a push to `main`
+without one is skipped, a tag/branch/dispatch without one fails. Describe work
+under `## Unreleased` at the top; the maintainer renames it when releasing. It
+builds static `linux/<arch>` binaries (`GOARCHES` in that file) with the PWA
+embedded, a `.sha256` beside each, the Android app as `thought-mesh.apk` (a
+fixed name: `…/releases/latest/download/thought-mesh.apk` is linked from the
+docs) and `SHA256SUMS`, with the release body from that changelog section. It
+refuses patch 0 and a tag that isn't the version that commit builds.
+`scripts/quickstart.sh` with `THOUGHTMESH_INSTALL=release` consumes exactly the
+`thoughtmesh-linux-<arch>` assets — the asset names are the contract between
+the two.
+
+### The Android app (`apps/android`)
+
+The web client in a web view, in front of a server elsewhere (thin client) or
+the same `thoughtmesh` binary on the phone (full stack: `GOOS=android
+GOARCH=arm64 CGO_ENABLED=0`, built by Gradle before `preBuild` with the web
+client embedded, packaged as `lib/arm64-v8a/libthoughtmesh.so`). Design in
+`apps/android/README.md`, user guide `docs/android.md`. Rules:
+
+- **Decisions live in `:core`** (plain Kotlin, JVM-tested, no Android
+  imports); `:app` is platform glue. `./gradlew --no-daemon --max-workers=2
+  -PcoreOnly :core:test` needs no SDK; the full build
+  (`:core:test :app:lintDebug :app:assembleRelease`) needs Go, Node
+  (`npm ci` first), JDK 17+ and the Android SDK.
+- **The server stays the same binary everywhere.** What the phone needs —
+  `--discovery-port`, `--name` (`internal/discovery`), and
+  `THOUGHTMESH_DNS_FILE`/`THOUGHTMESH_DNS`/`THOUGHTMESH_TZ`
+  (`internal/hostenv`) — is additive and inert unset (discovery answers by
+  default, never on a loopback bind). `core/ServerLaunch.kt` must only pass
+  flags `cmd/thoughtmesh` declares; a test checks, and the discovery constants
+  are checked against the Go source the same way.
+- **The vault rules hold on the phone.** `--vault` and `--cloud-settings` are
+  separate paths, the settings beside the vault, never in it. There is no
+  `git` on a phone, so history is off there by the server's own degradation
+  (`Available()` false) — don't ship git or work around it; Dropbox sync is
+  how a phone vault is backed up and shared.
+- **The share target writes through the API**, like the web client
+  (`core/Capture`): a new note is named by the composer's rules
+  (`core/NoteName` mirrors `apps/web/src/lib/noteName.ts`; `NoteNameTest`
+  holds its cases — change both together), and today's note is appended with
+  `base_mtime_ms` so a concurrent edit is re-read, never overwritten.
+- Web hooks for the app feature-detect `window.thoughtmeshApp`
+  (`apps/web/src/lib/nativeApp.ts`) and change nothing in a browser.
+- Icons come from `apps/web/public/icon.svg` via `npm run icons`
+  (`server/cmd/thoughtmesh-icons`); never hand-edit a generated `mipmap-*`,
+  `drawable-*/ic_stat_thoughtmesh.png`, `ic_launcher.xml` or
+  `ic_launcher_background.xml` — its test fails on drift.
+- Release APKs are signed with the shared Harbor key from the
+  `ANDROID_KEYSTORE*` environment (the release workflow decodes the
+  `ANDROID_KEYSTORE_BASE64` secret), falling back to the debug key.
 
 ## Testing conventions
 
@@ -372,4 +422,6 @@ are the contract between the two.
 - `docs/FEATURES.md` — the Obsidian comparison; update it when features land
   or claims stop being true.
 - `server/README.md` / `apps/web/README.md` — per-tree package maps.
+- `docs/android.md` — the Android app's user guide; `apps/android/README.md`
+  — how it is built.
 - `CHANGELOG.md` — `## <tag>` sections feed release bodies verbatim.

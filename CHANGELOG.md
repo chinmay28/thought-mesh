@@ -1,16 +1,55 @@
 # Changelog
 
-Release notes, newest first. The release workflow
-(`.github/workflows/release.yml`) publishes the `## <tag>` section matching the
-pushed tag as that release's body — keep the format:
+Release notes, newest first. The version is `vYEAR.MONTH.PATCH`: YEAR.MONTH is
+the month of the release commit (its committer date) and PATCH the
+repository's commit count, so every commit has a version and none is written
+by hand (`node scripts/version.mjs` prints it).
+
+A `## <version>` section here is what releases a commit: the release workflow
+(`.github/workflows/release.yml`) publishes when a push to `main` — or a `v*`
+tag — is a commit whose version has a section, and uses that section as the
+release body. A push without one is an ordinary commit; a tag without one
+fails. Work in progress goes under `## Unreleased`, which never matches a
+version; rename it to the version when cutting the release. Keep the format:
 
 ```
-## v2026.8.42 — short title
+## v2026.11.42 — short title
 
 - bullet points
 ```
 
 ## Unreleased
+
+**Downloads:** [`thought-mesh.apk`](https://github.com/chinmay28/thought-mesh/releases/latest/download/thought-mesh.apk)
+(Android 10+, always at `…/releases/latest/download/thought-mesh.apk`), and
+the server as `thoughtmesh-linux-arm64` / `thoughtmesh-linux-amd64` as before;
+`SHA256SUMS` covers them all.
+
+- **Thought Mesh for Android.** One app, two ways to run. *Connect to a
+  server*: your Thought Mesh on a Pi or a home server, opened in the app —
+  type its address or tap **Find on this network**. *Keep the notes on this
+  phone*: the whole server runs on the phone, with the vault as plain
+  markdown files in the app's private storage and the Dropbox settings beside
+  it, never in it. Version history is off on a phone (it needs git); Dropbox
+  sync is how a phone vault is backed up and shared, with the usual zip
+  backup before any sync that would change a note. *Serve other devices on
+  this network* lets a laptop open the phone's notes. See
+  [`docs/android.md`](docs/android.md).
+- **Share to Thought Mesh.** Text or a link shared from any Android app
+  becomes a new note (named from its first line, as the composer does) or a
+  new paragraph in today's journal note — created if it isn't there, and
+  never overwriting an edit made at the same moment. Long-press the app icon
+  for **Today**, **New note** and **Settings**. Inside the app the page's
+  header has a ⚙ for the app's own settings; a browser sees no change.
+- **The server answers "Find on this network"** on UDP 8882
+  (`--discovery-port`, 0 turns it off; `--name` sets what it is listed as),
+  only to private addresses and never when bound to loopback. It also reads
+  `THOUGHTMESH_DNS_FILE`/`THOUGHTMESH_DNS`/`THOUGHTMESH_TZ` where a host has
+  no `/etc/resolv.conf` or zone of its own (the phone); unset, nothing changes.
+- **The version's month comes from the commit.** `vYEAR.MONTH` is now the
+  month of the commit being built, so nothing is bumped by hand and a rebuild
+  of an old commit still names what it shipped as. Releases are cut by a
+  `## <version>` section in this file on `main`, as well as by a tag.
 
 - **One line uninstalls, too.** The quick-start installer takes
   `--uninstall` (`curl … | sudo bash -s -- --uninstall`): it stops and

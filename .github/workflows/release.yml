@@ -1,47 +1,110 @@
 name: Release
 
-# Publishes a GitHub release with the deployable binaries.
+# Publishes a GitHub release with the deployable binaries and the Android app.
 #
-# Three ways in, all releasing the commit they run on:
+# Four ways in, all releasing the commit they run on:
 #
-#   * push a `v*` tag                 — the usual way
+#   * push to `main`                  — releases the version that commit
+#                                       builds, but only when CHANGELOG.md has a
+#                                       `## <that version>` section; any other
+#                                       push to main is an ordinary commit and
+#                                       is skipped (the same gate SandHarbor's
+#                                       and CountRoster's releases use)
+#   * push a `v*` tag
 #   * push a `release/v*` branch      — same thing where tag pushes aren't
 #                                       allowed; the release creates the tag
 #   * run it by hand (workflow_dispatch) naming the tag to create
 #
-# The artifact is the deployable unit described in README.md: a single static
-# Go binary (CGO_ENABLED=0) with the built PWA embedded, so a target host needs
-# no Node, no Go, and no source tree. `scripts/quickstart.sh` consumes exactly
-# these assets when run with THOUGHTMESH_INSTALL=release — the asset names are
-# the contract between the two.
+# The changelog section is the gate: a tag, `release/v*` branch or dispatch
+# whose version CHANGELOG.md doesn't name fails rather than publishing with
+# made-up notes. Work in progress lives under `## Unreleased`, which never
+# matches a version.
+#
+# The artifacts are the deployable unit described in README.md: a single
+# static Go binary (CGO_ENABLED=0) with the built PWA embedded, so a target
+# host needs no Node, no Go, and no source tree. `scripts/quickstart.sh`
+# consumes exactly these assets when run with THOUGHTMESH_INSTALL=release —
+# the asset names (`thoughtmesh-linux-<arch>` + `.sha256`) are the contract
+# between the two. Beside them: the Android app as `thought-mesh.apk` — a
+# fixed name, so `…/releases/latest/download/thought-mesh.apk` always works —
+# and `SHA256SUMS` over everything.
+#
+# The APK is signed with the one release key every Harbor app shares, from
+# the ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD secrets (a PKCS12
+# keystore, alias `harbor`), so each release installs over the last. Without
+# them it falls back to the runner's debug key, with a warning.
 #
 # The release body is the matching section of CHANGELOG.md (see that file's
 # header).
 #
-# NOTE the version is the calendar `vYEAR.MONTH.<commit count>`
-# (scripts/version.mjs), so
-# this workflow needs `fetch-depth: 0` — a shallow checkout reports patch 0 —
-# and it refuses to publish if the tag doesn't equal the version the build
-# stamps into the binary.
+# NOTE the version is the calendar `vYEAR.MONTH.<commit count>`, all taken
+# from the commit (YEAR.MONTH = its committer date, in the committer's own
+# timezone; scripts/version.mjs), so this workflow needs `fetch-depth: 0` — a
+# shallow checkout reports patch 0 — and it refuses patch 0 and a tag that
+# doesn't equal the version the build stamps into the binary.
 
 on:
   push:
     tags:
       - 'v*'
     branches:
+      - main
       - 'release/v*'
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to release this ref as (e.g. v2026.8.42); created if absent'
+        description: 'Tag to release this ref as (e.g. v2026.11.42); created if absent'
         required: true
 
 permissions:
   contents: write
 
 jobs:
+  # Decides whether this run releases anything, and as which tag, before any
+  # build starts — so an ordinary push to main costs one checkout.
+  gate:
+    name: Is this a release?
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.gate.outputs.release }}
+      tag: ${{ steps.gate.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the version's patch number is the commit count
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Resolve the tag and check CHANGELOG.md names it
+        id: gate
+        run: |
+          set -euo pipefail
+          version="$(node scripts/version.mjs)"
+          case "$GITHUB_REF" in
+            refs/tags/*)          tag="${GITHUB_REF#refs/tags/}" ;;
+            refs/heads/release/*) tag="${GITHUB_REF#refs/heads/release/}" ;;
+            refs/heads/main)      tag="$version" ;;
+            *)                    tag="${{ inputs.tag }}" ;;
+          esac
+          [ -n "$tag" ] || { echo "::error::no tag to release ($GITHUB_REF)"; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if grep -qE "^## $tag([^0-9.]|\$)" CHANGELOG.md; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+            echo "releasing $GITHUB_SHA as $tag"
+          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "no '## $tag' section in CHANGELOG.md — not a release commit, skipping"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::CHANGELOG.md has no '## $tag' section — a tag the changelog does not name must not be published."
+            exit 1
+          fi
+
   release:
     name: Build and publish
+    needs: gate
+    if: needs.gate.outputs.release == 'true'
     runs-on: ubuntu-latest
     env:
       # Space-separated GOARCH list. Cross-compiling is free here because the
@@ -54,17 +117,8 @@ jobs:
         with:
           fetch-depth: 0 # the version's patch number is the commit count
 
-      - name: Resolve the release tag
-        run: |
-          set -euo pipefail
-          case "$GITHUB_REF" in
-            refs/tags/*)          tag="${GITHUB_REF#refs/tags/}" ;;
-            refs/heads/release/*) tag="${GITHUB_REF#refs/heads/release/}" ;;
-            *)                    tag="${{ inputs.tag }}" ;;
-          esac
-          [ -n "$tag" ] || { echo "::error::no tag to release ($GITHUB_REF)"; exit 1; }
-          echo "TAG=$tag" >> "$GITHUB_ENV"
-          echo "releasing $GITHUB_SHA as $tag"
+      - name: Take the release tag from the gate
+        run: echo "TAG=${{ needs.gate.outputs.tag }}" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
         with:
@@ -75,16 +129,32 @@ jobs:
         with:
           go-version-file: server/go.mod
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
       - name: Verify the tag matches the built version
+        id: version
         run: |
           set -euo pipefail
           version="$(node scripts/version.mjs)"
+          patch="$(node scripts/version.mjs --patch)"
           echo "tag=$TAG version=$version"
+          if [ "$patch" = "0" ]; then
+            echo "::error::patch 0 is an unstamped build, never a release (a shallow checkout?)."
+            exit 1
+          fi
           if [ "$version" != "$TAG" ]; then
             echo "::error::tag $TAG does not match the version this commit builds ($version)."
             echo "The patch number is the commit count — tag the commit whose count matches."
             exit 1
           fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "patch=$patch" >> "$GITHUB_OUTPUT"
+          echo "date=$(node scripts/version.mjs --date)" >> "$GITHUB_OUTPUT"
 
       - name: Install dependencies
         run: npm ci
@@ -101,7 +171,7 @@ jobs:
       - name: Build static binaries
         run: |
           set -euo pipefail
-          patch="$(node scripts/version.mjs --patch)"
+          vflags="$(node scripts/version.mjs --ldflags)"
           mkdir -p dist
           for arch in $GOARCHES; do
             out="dist/thoughtmesh-linux-$arch"
@@ -109,12 +179,57 @@ jobs:
             # CGO_ENABLED=0 → a fully static binary; keep it that way.
             (cd server && CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build \
               -trimpath \
-              -ldflags "-s -w -X github.com/chinmay28/thought-mesh/server/internal/version.Patch=$patch" \
+              -ldflags "-s -w $vflags" \
               -o "../$out" ./cmd/thoughtmesh)
             file "$out"
           done
           (cd dist && for f in thoughtmesh-linux-*; do sha256sum "$f" > "$f.sha256"; done)
           ls -lh dist
+
+      # The release key, so every release installs over the last one. Without
+      # the secrets the APK falls back to this runner's debug key, which no
+      # earlier release was signed with, so it warns instead of failing.
+      - name: Release signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::warning::no ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD secrets: the APK is signed with this runner's debug key and will not install over an earlier release"
+            exit 0
+          fi
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          echo "ANDROID_KEYSTORE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+
+      # The phone app, stamped with this commit's version: the name the
+      # binaries carry, and the commit count as the version code, which only
+      # grows. Full stack: it carries the thoughtmesh server for arm64,
+      # built from this same commit with the same web client embedded.
+      - name: Build thought-mesh.apk
+        working-directory: apps/android
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :core:test :app:assembleRelease \
+            -PappVersionName="${{ steps.version.outputs.version }}" \
+            -PappVersionCode="${{ steps.version.outputs.patch }}" \
+            -PappVersionDate="${{ steps.version.outputs.date }}"
+          apks=(app/build/outputs/apk/release/*.apk)
+          if [ "${#apks[@]}" -ne 1 ] || [ ! -f "${apks[0]}" ]; then
+            echo "expected exactly one release APK, found: ${apks[*]}" >&2
+            exit 1
+          fi
+          unzip -l "${apks[0]}" | grep -q "lib/arm64-v8a/libthoughtmesh.so" \
+            || { echo "the APK has no server in it" >&2; exit 1; }
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner"
+          "$apksigner" verify "${apks[0]}"
+          cp "${apks[0]}" ../../dist/thought-mesh.apk
+          rm -f "$RUNNER_TEMP/release.p12"
+
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum thoughtmesh-linux-amd64 thoughtmesh-linux-arm64 thought-mesh.apk > SHA256SUMS && cat SHA256SUMS)
 
       - name: Assemble the release notes from CHANGELOG.md
         id: notes
@@ -144,8 +259,10 @@ jobs:
                 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$prev" "$TAG" >> release-notes.md
             fi
           else
-            echo "::warning::no '## $TAG' section in CHANGELOG.md — publishing with generated notes instead."
-            echo "title=$TAG" >> "$GITHUB_OUTPUT"
+            # The gate already checked the heading exists; an empty section is
+            # still a release without notes, which is not one to publish.
+            echo "::error::the '## $TAG' section in CHANGELOG.md is empty."
+            exit 1
           fi
 
       - name: Publish the release
@@ -154,24 +271,16 @@ jobs:
           TITLE: ${{ steps.notes.outputs.title }}
         run: |
           set -euo pipefail
-          if [ -s release-notes.md ]; then
-            notes_args=(--notes-file release-notes.md)
-          else
-            notes_args=(--generate-notes)
-          fi
+          assets=(dist/thoughtmesh-linux-* dist/thought-mesh.apk dist/SHA256SUMS)
           # --target creates the tag at this commit when it doesn't exist yet,
-          # which is what a `release/v*` branch push relies on. It is ignored
-          # when the tag is already there.
+          # which is what a `release/v*` branch push and a push to main rely
+          # on. It is ignored when the tag is already there.
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "==> release $TAG already exists; updating notes and assets"
-            # `gh release edit` has no --generate-notes, so only rewrite the
-            # body when there is a curated one to write.
-            if [ -s release-notes.md ]; then
-              gh release edit "$TAG" --title "$TITLE" --notes-file release-notes.md
-            fi
-            gh release upload "$TAG" dist/thoughtmesh-linux-* --clobber
+            gh release edit "$TAG" --title "$TITLE" --notes-file release-notes.md
+            gh release upload "$TAG" "${assets[@]}" --clobber
           else
             gh release create "$TAG" --target "$GITHUB_SHA" \
-              --title "$TITLE" "${notes_args[@]}" dist/thoughtmesh-linux-*
+              --title "$TITLE" --notes-file release-notes.md "${assets[@]}"
           fi
           gh release view "$TAG" --json tagName,assets --jq '{tag: .tagName, assets: [.assets[].name]}'
