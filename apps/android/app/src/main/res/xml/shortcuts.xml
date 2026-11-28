@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the icon: today's note and a new note open straight on the web
+     client's /today and its composer, /?new=1 — what its "+" opens
+     (MainActivity.EXTRA_PATH, which core/AppLinks keeps to a path on the
+     configured server) — and the app's own settings, reachable whatever the
+     server's page offers. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="today"
+        android:shortcutLongLabel="@string/shortcut_today_long"
+        android:shortcutShortLabel="@string/shortcut_today">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="io.github.chinmay28.thoughtmesh.MainActivity"
+            android:targetPackage="io.github.chinmay28.thoughtmesh">
+            <extra
+                android:name="io.github.chinmay28.thoughtmesh.PATH"
+                android:value="/today" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="new_note"
+        android:shortcutShortLabel="@string/shortcut_new">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="io.github.chinmay28.thoughtmesh.MainActivity"
+            android:targetPackage="io.github.chinmay28.thoughtmesh">
+            <extra
+                android:name="io.github.chinmay28.thoughtmesh.PATH"
+                android:value="/?new=1" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="settings"
+        android:shortcutShortLabel="@string/settings_short">
+        <intent
+            android:action="io.github.chinmay28.thoughtmesh.SETTINGS"
+            android:targetClass="io.github.chinmay28.thoughtmesh.SettingsActivity"
+            android:targetPackage="io.github.chinmay28.thoughtmesh" />
+    </shortcut>
+</shortcuts>

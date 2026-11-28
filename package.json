@@ -14,7 +14,9 @@
     "test": "npm run test --workspaces --if-present && npm run test:server",
     "test:server": "cd server && go test ./...",
     "typecheck": "npm run typecheck --workspaces --if-present && npm run vet:server",
-    "vet:server": "cd server && go vet ./..."
+    "vet:server": "cd server && go vet ./...",
+    "icons": "cd server && go run ./cmd/thoughtmesh-icons -root ..",
+    "icons:check": "cd server && go run ./cmd/thoughtmesh-icons -root .. -check"
   },
   "engines": {
     "node": ">=20.10.0"

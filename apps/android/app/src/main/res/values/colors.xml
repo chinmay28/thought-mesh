@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- apps/web/src/styles.css, light theme; values-night has the dark one. -->
+    <color name="thoughtmesh_bg">#FFFAF9FC</color>
+    <color name="thoughtmesh_surface">#FFFFFFFF</color>
+    <color name="thoughtmesh_text">#FF1B1926</color>
+    <color name="thoughtmesh_muted">#FF6B6880</color>
+    <color name="thoughtmesh_border">#FFE6E3EF</color>
+    <color name="thoughtmesh_accent">#FF9F8BFA</color>
+    <color name="thoughtmesh_primary">#FF9F8BFA</color>
+    <color name="thoughtmesh_on_primary">#FF251258</color>
+</resources>
