@@ -18,7 +18,7 @@ version; rename it to the version when cutting the release. Keep the format:
 - bullet points
 ```
 
-## Unreleased
+## v2026.11.21 — Thought Mesh for Android
 
 **Downloads:** [`thought-mesh.apk`](https://github.com/chinmay28/thought-mesh/releases/latest/download/thought-mesh.apk)
 (Android 10+, always at `…/releases/latest/download/thought-mesh.apk`), and
