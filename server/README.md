@@ -24,6 +24,12 @@ Packages:
 - `internal/version` — calendar version `vYEAR.MONTH.<commit count>`; the
   commit's month (`Date`) and count (`Patch`) are stamped at link time (see
   `scripts/version.mjs --ldflags` at the repo root).
+- `internal/discovery` — the UDP responder behind the Android app's "Find on
+  this network" (`THOUGHTMESH-DISCOVER/1` on 8882; `--discovery-port 0` turns
+  it off, a loopback bind never answers).
+- `internal/hostenv` — DNS and the time zone for a host without
+  `/etc/resolv.conf` or a local zone (Android): `THOUGHTMESH_DNS_FILE`,
+  `THOUGHTMESH_DNS`, `THOUGHTMESH_TZ`; a no-op when they are unset.
 - `cmd/thoughtmesh` — CLI (`serve`, `version`, `help`), embeds `webdist/`.
 
 Build the deployable binary from the repo root with `npm run build` (compiles

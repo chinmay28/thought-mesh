@@ -56,10 +56,13 @@ npm run dev --workspace @thoughtmesh/web        # PWA on http://localhost:5173, 
 
 The `serve` subcommand (also the default with no args) takes `--host`, `--port`,
 `--vault`, `--web-dist`, `--cloud-settings`, `--dropbox-client-id`,
-`--dropbox-client-secret`, `--public-url` and `--history` flags; each
-**overrides** its env-var fallback (`HOST`, `PORT`, `THOUGHTMESH_VAULT`,
-`WEB_DIST`, `THOUGHTMESH_CLOUD_SETTINGS`, `THOUGHTMESH_DROPBOX_CLIENT_ID`,
-`THOUGHTMESH_HISTORY`, …), which overrides the built-in default.
+`--dropbox-client-secret`, `--public-url`, `--history`, `--discovery-port` and
+`--name` flags; each **overrides** its env-var fallback (`HOST`, `PORT`,
+`THOUGHTMESH_VAULT`, `WEB_DIST`, `THOUGHTMESH_CLOUD_SETTINGS`,
+`THOUGHTMESH_DROPBOX_CLIENT_ID`, `THOUGHTMESH_HISTORY`,
+`THOUGHTMESH_DISCOVERY_PORT`, `THOUGHTMESH_NAME`, …), which overrides the
+built-in default. `THOUGHTMESH_DNS_FILE`/`THOUGHTMESH_DNS`/`THOUGHTMESH_TZ`
+(`internal/hostenv`) exist for the Android app and are inert unset.
 `thoughtmesh version`/`--version` prints the version.
 
 In production the Go binary serves the built `apps/web/dist` (embedded at build

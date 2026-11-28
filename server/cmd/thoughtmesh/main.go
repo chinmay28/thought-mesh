@@ -19,12 +19,15 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/chinmay28/thought-mesh/server/internal/api"
 	"github.com/chinmay28/thought-mesh/server/internal/cloud"
+	"github.com/chinmay28/thought-mesh/server/internal/discovery"
 	"github.com/chinmay28/thought-mesh/server/internal/history"
+	"github.com/chinmay28/thought-mesh/server/internal/hostenv"
 	"github.com/chinmay28/thought-mesh/server/internal/mesh"
 	"github.com/chinmay28/thought-mesh/server/internal/vault"
 )
@@ -89,6 +92,10 @@ type config struct {
 	// one if it isn't already), "off" leaves the folder alone. Auto degrades to
 	// off by itself where git isn't installed.
 	history string
+	// Network discovery: the UDP port that answers the Android app's "Find on
+	// this network" (0 turns it off), and the name the answer carries.
+	discoveryPort int
+	name          string
 }
 
 func serve(args []string) error {
@@ -125,6 +132,12 @@ func serve(args []string) error {
 	fset.StringVar(&cfg.history, "history", envOr("THOUGHTMESH_HISTORY", "auto"),
 		"vault version history: auto (keep the vault as a git repository) or off "+
 			"(env THOUGHTMESH_HISTORY)")
+	fset.IntVar(&cfg.discoveryPort, "discovery-port",
+		envInt("THOUGHTMESH_DISCOVERY_PORT", discovery.DefaultPort),
+		"UDP port that answers the Android app's search of the network; 0 turns it off "+
+			"(env THOUGHTMESH_DISCOVERY_PORT)")
+	fset.StringVar(&cfg.name, "name", os.Getenv("THOUGHTMESH_NAME"),
+		"the name network discovery answers with (env THOUGHTMESH_NAME; default: the hostname)")
 	fset.BoolVar(&showVersion, "version", false, "print version and exit")
 
 	if err := fset.Parse(args); err != nil {
@@ -141,6 +154,15 @@ func serve(args []string) error {
 }
 
 func run(cfg config) error {
+	// DNS and the local zone on a host without /etc/resolv.conf or a zone of
+	// its own (Android, where the app runs this binary); a no-op wherever
+	// their variables are unset. See internal/hostenv.
+	if applied, err := hostenv.Apply(os.Getenv); err != nil {
+		log.Printf("[thoughtmesh] host environment: %v (applied: %v)", err, applied)
+	} else if len(applied) > 0 {
+		log.Printf("[thoughtmesh] host environment: applied %s", strings.Join(applied, ", "))
+	}
+
 	v, err := vault.Open(cfg.vault)
 	if err != nil {
 		return fmt.Errorf("open vault: %w", err)
@@ -195,10 +217,53 @@ func run(cfg config) error {
 	apiHandler := api.New(v, m, cloudSvc, hist)
 	handler := withWebClient(apiHandler, cfg.webDist)
 
+	startDiscovery(cfg)
+
 	addr := net.JoinHostPort(cfg.host, cfg.port)
 	log.Printf("[thoughtmesh] %s listening on http://%s:%s (vault: %s)",
 		api.AppVersion, cfg.host, cfg.port, v.Root)
 	return http.ListenAndServe(addr, handler)
+}
+
+// startDiscovery answers the Android app's "Find on this network". Losing it
+// costs only that, so a port that is taken is a log line, not a reason to stop.
+// A loopback bind never answers: nobody who could hear the broadcast could
+// reach the server it names.
+func startDiscovery(cfg config) {
+	if cfg.discoveryPort <= 0 || isLoopback(cfg.host) {
+		return
+	}
+	port, _ := strconv.Atoi(cfg.port)
+	announce := discovery.Announcement{Name: serverName(cfg.name), Port: port, Version: api.AppVersion}
+	go func() {
+		err := discovery.Listen(context.Background(), ":"+strconv.Itoa(cfg.discoveryPort),
+			func() discovery.Announcement { return announce })
+		if err != nil {
+			log.Printf("[thoughtmesh] network discovery is off (udp %d): %v", cfg.discoveryPort, err)
+		}
+	}()
+}
+
+func isLoopback(host string) bool {
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// serverName is what discovery calls this server: the name it was given, else
+// the machine's short hostname.
+func serverName(given string) string {
+	if given = strings.TrimSpace(given); given != "" {
+		return given
+	}
+	host, err := os.Hostname()
+	if err != nil || host == "" {
+		return "Thought Mesh"
+	}
+	short, _, _ := strings.Cut(host, ".")
+	return short
 }
 
 // migrateCategories files every note still carrying a `categories:` key into a
@@ -338,6 +403,14 @@ func webFiles(webDist string) (fs.FS, string) {
 func hasIndex(files fs.FS) bool {
 	info, err := fs.Stat(files, "index.html")
 	return err == nil && !info.IsDir()
+}
+
+// envInt is envOr for a number; a value that is not one is the default.
+func envInt(key string, def int) int {
+	if n, err := strconv.Atoi(os.Getenv(key)); err == nil {
+		return n
+	}
+	return def
 }
 
 func envOr(key, def string) string {

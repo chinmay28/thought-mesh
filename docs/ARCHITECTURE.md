@@ -34,8 +34,13 @@ thought-mesh/
 │       ├── mesh/               #   derived link structure: backlinks, graph, search
 │       ├── cloud/              #   automatic Dropbox sync
 │       ├── api/                #   the HTTP layer (wire contract pinned by tests)
+│       ├── history/            #   version history: the vault as a git repository
+│       ├── merge/              #   line-level diff3 for conflicts
+│       ├── discovery/          #   UDP answer to the Android app's network search
+│       ├── hostenv/            #   DNS + time zone on Android (inert elsewhere)
 │       └── version/            #   vYEAR.MONTH.<commit count>
 ├── apps/web/                   # the PWA client (Vite + React)
+├── apps/android/               # the Android app: thin client or full stack
 ├── scripts/                    #   version.mjs, quickstart.sh
 ├── deploy/                     #   reference systemd unit
 └── docs/                       #   this document, FEATURES.md
