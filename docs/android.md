@@ -1,0 +1,92 @@
+# Thought Mesh for Android
+
+The Android app is Thought Mesh's own web client in an app of its own, in
+front of one of two servers:
+
+- **Connect to a server** (thin client) — Thought Mesh runs on another
+  machine, a Raspberry Pi or a home server, and every device shares its
+  vault. The phone opens it, as a browser would, and adds a few things a
+  browser can't.
+- **Keep the notes on this phone** (full stack) — the real `thoughtmesh`
+  server runs on the phone itself, with the vault in the app's private
+  storage. No other machine needed.
+
+Download: **[`thought-mesh.apk`](https://github.com/chinmay28/thought-mesh/releases/latest/download/thought-mesh.apk)**
+from the latest release (Android 10 or newer; full stack needs a 64-bit ARM
+phone, which is nearly all of them). Allow your browser to install apps when
+Android asks. Each release is signed with the same key, so a newer APK
+installs over the old one and keeps your settings and notes.
+
+## First run
+
+The first screen asks where your notes are.
+
+**Connect to a server.** Type the address, or tap **Find on this network**:
+servers on the same Wi-Fi answer with their name and address (Thought Mesh
+answers a UDP broadcast on port 8882 — see `--discovery-port`; a server bound
+to `127.0.0.1` never answers). An address without `http://` means plain HTTP
+on Thought Mesh's port, 8881: `pi.local` is `http://pi.local:8881`. An
+`https://` address over Tailscale Serve or a reverse proxy works too; a private
+CA works once it is installed in Android's settings.
+
+**Keep the notes on this phone.** The server starts in the background and the
+app opens it at `http://127.0.0.1:8881`, reachable from this phone only. A
+notification says it is running, with a **Stop** button.
+
+The version is in small text under **Continue**. The badge at the bottom is
+the developer's; tap it.
+
+## Using it
+
+It is the same app as in a browser: notes, wikilinks and backlinks, folders,
+the graph, Today, Sync. On top of that:
+
+- **Share to Thought Mesh.** Share text or a link from any app and pick
+  Thought Mesh: choose **New note** (named from the first line — a shared
+  page's title — exactly as the home page's composer names one) or **Add to
+  today's note** (a new paragraph at the end of `journal/YYYY-MM-DD.md`,
+  created if it isn't there yet). The note opens in the app afterwards. If
+  someone else edits today's note at the same moment, their edit is kept and
+  yours goes after it.
+- **Shortcuts.** Long-press the app icon for **Today**, **New note** (the
+  composer, with the keyboard up) and **Settings**.
+- **App settings** is the ⚙ in the page's header, inside the app only.
+- Links to other sites open in your browser — Dropbox's sign-in included.
+
+## On the phone: what is different
+
+- **No version history.** History is the vault kept as a git repository, and
+  a phone has no `git`. The server notices and turns it off by itself, exactly
+  as it does on any machine without git: a note's history and the Sync page
+  say this server keeps none, and nothing else changes.
+- **Dropbox sync is how a phone vault is backed up and shared.** Set it up on
+  the Sync page as on a server (your own Dropbox app key; see the README). Use
+  **paste a code** to connect: the redirect flow needs an https address the
+  phone doesn't have. Before a sync replaces or deletes anything on the phone,
+  the server zips the vault first — that is the undo, in place of history.
+- **Where things are.** The vault is a plain folder of markdown files in the
+  app's private storage; the Dropbox settings, tokens and sync state sit
+  *beside* it, never inside it, as on a server. Uninstalling the app deletes
+  both — sync to Dropbox first if the notes matter.
+- **Settings → Serve other devices on this network** binds the server to every
+  interface, so a laptop on the same Wi-Fi can open the phone's notes at the
+  address the notification shows, and other Thought Mesh apps can find it.
+  Thought Mesh has no password: only do this on a network you trust.
+- **Keep running when the app is closed** keeps the server (and a scheduled
+  Dropbox sync) going in the background, with its notification.
+- **Server log** in Settings shows what the server said, if it would not
+  start.
+
+## Settings
+
+| Setting | What it does |
+| --- | --- |
+| Run Thought Mesh on this phone | Switch between thin client and full stack; each keeps its own settings |
+| Server address / Find servers | The thin client's server |
+| Serve other devices on this network | Full stack: listen on every interface and answer the network search |
+| Keep running when the app is closed | Full stack: leave the server up after the app closes |
+| Name on the network | What other apps list this phone as |
+| Port | Full stack: the port, 8881 by default |
+| Server log, Restart, Stop | Full stack: the server's own controls |
+
+How the app is built is in [`apps/android/README.md`](../apps/android/README.md).

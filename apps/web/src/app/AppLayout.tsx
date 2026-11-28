@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { isConnected, subscribeConnected } from '../api/client.ts';
+import { AppSettingsButton } from '../components/AppSettingsButton.tsx';
 import { APP_VERSION } from '../version.ts';
 
 /** Primary destinations, shown in the desktop header and the mobile tab bar. */
@@ -78,6 +79,8 @@ export function AppLayout() {
               New note
             </Link>
           </nav>
+          {/* Inside the Android app only: its own settings. */}
+          <AppSettingsButton />
           {/* Developer credit. Deliberately quiet — a muted disk that only
               comes to full strength on hover, so it never competes with the
               primary action next to it. Tapping it shows the badge full

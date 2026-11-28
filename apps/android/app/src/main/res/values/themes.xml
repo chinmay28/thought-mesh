@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light or dark with the phone, like the web client's own theme. -->
+    <style name="Theme.ThoughtMesh" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/thoughtmesh_primary</item>
+        <item name="colorOnPrimary">@color/thoughtmesh_on_primary</item>
+        <item name="colorSecondary">@color/thoughtmesh_accent</item>
+        <item name="android:colorBackground">@color/thoughtmesh_bg</item>
+        <item name="colorSurface">@color/thoughtmesh_surface</item>
+        <item name="android:windowBackground">@color/thoughtmesh_bg</item>
+    </style>
+
+    <!-- No window action bar: the screen has its own toolbar, which it can
+         keep out from under the status bar on an edge-to-edge Android. -->
+    <style name="Theme.ThoughtMesh.Settings" parent="Theme.ThoughtMesh">
+        <item name="colorSurface">@color/thoughtmesh_bg</item>
+    </style>
+
+    <style name="Theme.ThoughtMesh.Invisible" parent="Theme.ThoughtMesh">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

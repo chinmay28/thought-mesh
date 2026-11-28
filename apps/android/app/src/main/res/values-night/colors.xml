@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- apps/web/src/styles.css, dark theme. -->
+    <color name="thoughtmesh_bg">#FF17151F</color>
+    <color name="thoughtmesh_surface">#FF211E2D</color>
+    <color name="thoughtmesh_text">#FFF2F1F7</color>
+    <color name="thoughtmesh_muted">#FF9D99B3</color>
+    <color name="thoughtmesh_border">#FF3B3750</color>
+    <color name="thoughtmesh_accent">#FF9F8BFA</color>
+</resources>
