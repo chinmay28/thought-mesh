@@ -18,6 +18,13 @@ version; rename it to the version when cutting the release. Keep the format:
 - bullet points
 ```
 
+## Unreleased
+
+- **Android: switch between a server and the phone in one tap.** A thin strip
+  above the page shows which Thought Mesh you are on, with **Switch** to the
+  other; long-press the icon for the same as a shortcut. Each mode keeps its
+  address and notes; nothing moves.
+
 ## v2026.11.21 — Thought Mesh for Android
 
 **Downloads:** [`thought-mesh.apk`](https://github.com/chinmay28/thought-mesh/releases/latest/download/thought-mesh.apk)

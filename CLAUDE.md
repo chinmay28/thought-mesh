@@ -365,6 +365,10 @@ client embedded, packaged as `lib/arm64-v8a/libthoughtmesh.so`). Design in
   default, never on a loopback bind). `core/ServerLaunch.kt` must only pass
   flags `cmd/thoughtmesh` declares; a test checks, and the discovery constants
   are checked against the Go source the same way.
+- **Switching modes is one tap and moves no data** (the strip above the page,
+  the dynamic launcher shortcut). `core/OneTapSwitch` decides every switch;
+  it changes only the saved mode, and the phone's vault and the remembered
+  server address are both kept.
 - **The vault rules hold on the phone.** `--vault` and `--cloud-settings` are
   separate paths, the settings beside the vault, never in it. There is no
   `git` on a phone, so history is off there by the server's own degradation
