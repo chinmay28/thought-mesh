@@ -89,7 +89,19 @@ class SetupActivity : AppCompatActivity() {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
             finish()
         }
-        choose(existing.mode ?: if (canRunHere) null else AppMode.REMOTE)
+        if (intent.getBooleanExtra(EXTRA_ASK_ADDRESS, false)) {
+            // The one-tap switch, from the phone, with no server remembered:
+            // only the address is asked for. Back saves nothing.
+            findViewById<android.widget.TextView>(R.id.intro).setText(R.string.setup_switch_intro)
+            choose(AppMode.REMOTE)
+        } else {
+            choose(existing.mode ?: if (canRunHere) null else AppMode.REMOTE)
+        }
+    }
+
+    companion object {
+        /** Opened by the one-tap switch to ask for a server's address. */
+        const val EXTRA_ASK_ADDRESS = "io.github.chinmay28.thoughtmesh.ASK_ADDRESS"
     }
 
     private fun choose(m: AppMode?) {

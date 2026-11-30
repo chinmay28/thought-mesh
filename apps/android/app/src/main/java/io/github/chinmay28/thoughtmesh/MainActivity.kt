@@ -41,8 +41,10 @@ import io.github.chinmay28.thoughtmesh.core.AppConfig
 import io.github.chinmay28.thoughtmesh.core.AppMode
 import io.github.chinmay28.thoughtmesh.core.Navigation
 import io.github.chinmay28.thoughtmesh.core.NavigationPolicy
+import io.github.chinmay28.thoughtmesh.core.OneTapSwitch
 import io.github.chinmay28.thoughtmesh.core.Origin
 import io.github.chinmay28.thoughtmesh.core.ServerState
+import io.github.chinmay28.thoughtmesh.core.SwitchAction
 
 /**
  * The app: Thought Mesh's own web client, in a web view, from whichever server
@@ -58,6 +60,12 @@ import io.github.chinmay28.thoughtmesh.core.ServerState
  * shortcuts (Today, New note) and a note the share sheet just wrote. It is
  * only ever a path, kept to one by core/AppLinks, joined to the configured
  * origin — an intent cannot point the web view anywhere else.
+ *
+ * A strip above the page names the Thought Mesh it shows — "On this phone" or
+ * the server's host — with a Switch button to the other one; [ACTION_SWITCH]
+ * (the dynamic launcher shortcut, see ModeShortcut) does the same. Both ask
+ * core/OneTapSwitch, and a switch changes only the saved mode, so each mode's
+ * settings and data stay exactly where they were.
  */
 class MainActivity : AppCompatActivity() {
     private lateinit var store: ConfigStore
@@ -108,6 +116,17 @@ class MainActivity : AppCompatActivity() {
             finish()
             return
         }
+        // Opened from the switch shortcut: change mode before anything starts,
+        // so the app comes up in the new one. Asking for an address waits
+        // until the page is set up, so Back from that screen lands on it.
+        val requested = switchRequest(intent)
+        if (requested is SwitchAction.Switch) {
+            // Leaving the phone stops a server that was kept running, as Settings does.
+            if (config.mode == AppMode.ON_PHONE) LocalServer.stop(this)
+            config = config.copy(mode = requested.to)
+            store.save(config)
+        }
+        ModeShortcut.update(this, config)
 
         setContentView(R.layout.activity_main)
         web = findViewById(R.id.web)
@@ -119,6 +138,10 @@ class MainActivity : AppCompatActivity() {
         fullscreen = findViewById(R.id.fullscreen)
         findViewById<View>(R.id.retry).setOnClickListener { retry() }
         findViewById<View>(R.id.settings).setOnClickListener { openSettings() }
+        findViewById<View>(R.id.mode_switch).setOnClickListener {
+            perform(OneTapSwitch.toggle(store.load(), LocalServer.available(this)))
+        }
+        renderStrip()
 
         // The page lays itself out for the screen it is given; the bars and
         // the keyboard are kept out of it here.
@@ -149,12 +172,14 @@ class MainActivity : AppCompatActivity() {
             AppMode.ON_PHONE -> startOnPhone()
             else -> load()
         }
+        if (requested != null && requested !is SwitchAction.Switch) perform(requested)
     }
 
     /** singleTask: a shortcut or a share while the app is open lands here. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        switchRequest(intent)?.let { perform(it); return }
         val path = intent.getStringExtra(EXTRA_PATH)?.let(AppLinks::safe) ?: return
         val o = origin ?: return
         if (loaded) {
@@ -167,6 +192,15 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        pickUpSettings()
+    }
+
+    /**
+     * Back from settings or the address screen, or a switch just made: start,
+     * stop or restart the server on the phone as the change needs, and reopen
+     * the page if it now lives somewhere else.
+     */
+    private fun pickUpSettings() {
         if (!::config.isInitialized || !config.configured) return
         val now = store.load()
         if (now == config) return
@@ -177,7 +211,46 @@ class MainActivity : AppCompatActivity() {
             now.mode == AppMode.REMOTE && before.mode == AppMode.ON_PHONE -> LocalServer.stop(this)
             now.mode == AppMode.ON_PHONE && before.serverChanged(now) -> LocalServer.restart(this)
         }
-        if (now.origin().getOrNull() != origin || now.mode != before.mode) recreate()
+        ModeShortcut.update(this, now)
+        if (now.origin().getOrNull() != origin || now.mode != before.mode) recreate() else renderStrip()
+    }
+
+    // --- one tap between the two modes ---
+
+    /** What an [ACTION_SWITCH] intent asks for; null for any other intent. */
+    private fun switchRequest(intent: Intent?): SwitchAction? {
+        if (intent?.action != ACTION_SWITCH) return null
+        val target = when (intent.getStringExtra(EXTRA_MODE)) {
+            ConfigStore.MODE_ON_PHONE -> AppMode.ON_PHONE
+            ConfigStore.MODE_REMOTE -> AppMode.REMOTE
+            else -> return null
+        }
+        // Handled once: a recreate or a rotation must not switch again.
+        intent.action = Intent.ACTION_MAIN
+        return OneTapSwitch.to(target, store.load(), LocalServer.available(this))
+    }
+
+    private fun perform(action: SwitchAction) {
+        when (action) {
+            is SwitchAction.Switch -> {
+                store.save(store.load().copy(mode = action.to))
+                pickUpSettings()
+            }
+            SwitchAction.AskAddress -> startActivity(
+                Intent(this, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_ASK_ADDRESS, true),
+            )
+            SwitchAction.Unavailable -> Toast.makeText(this, R.string.setup_phone_unavailable, Toast.LENGTH_LONG).show()
+            SwitchAction.Setup -> startActivity(Intent(this, SetupActivity::class.java))
+            SwitchAction.Stay -> Unit
+        }
+    }
+
+    private fun renderStrip() {
+        findViewById<TextView>(R.id.mode_label).text = ModeShortcut.currentLabel(this, config)
+        val button = findViewById<View>(R.id.mode_switch)
+        val to = OneTapSwitch.target(config, LocalServer.available(this))
+        button.visibility = if (to == null) View.GONE else View.VISIBLE
+        button.contentDescription = to?.let { ModeShortcut.switchLabel(this, it) }
     }
 
     override fun onDestroy() {
@@ -471,5 +544,11 @@ class MainActivity : AppCompatActivity() {
     companion object {
         /** A path on the server to open, e.g. "/today" (see core/AppLinks). */
         const val EXTRA_PATH = "io.github.chinmay28.thoughtmesh.PATH"
+
+        /** Switch to the mode in [EXTRA_MODE] (the dynamic launcher shortcut). */
+        const val ACTION_SWITCH = "io.github.chinmay28.thoughtmesh.SWITCH_MODE"
+
+        /** ConfigStore.MODE_ON_PHONE or MODE_REMOTE: the mode to switch to. */
+        const val EXTRA_MODE = "io.github.chinmay28.thoughtmesh.MODE"
     }
 }

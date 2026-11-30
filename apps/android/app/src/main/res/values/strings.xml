@@ -40,6 +40,17 @@
     <string name="shortcut_today">Today</string>
     <string name="shortcut_today_long">Today\'s note</string>
     <string name="shortcut_new">New note</string>
+    <string name="shortcut_switch_phone">This phone</string>
+    <string name="shortcut_switch_server">Server</string>
+
+    <!-- One-tap mode switch: the strip above the page and the launcher shortcut -->
+    <string name="strip_on_phone">On this phone</string>
+    <string name="strip_no_server">No server chosen</string>
+    <string name="strip_switch">Switch</string>
+    <string name="switch_to_phone">Switch to this phone</string>
+    <string name="switch_to_server">Switch to %1$s</string>
+    <string name="switch_to_a_server">Switch to a server</string>
+    <string name="setup_switch_intro">Which server? Back keeps the notes on this phone, exactly as they were.</string>
 
     <!-- Sharing text into the app -->
     <string name="capture_title">Add to Thought Mesh</string>
