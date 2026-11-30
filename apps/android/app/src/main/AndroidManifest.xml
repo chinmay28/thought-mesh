@@ -1,24 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- A server's web client, and the phone's own Dropbox sync. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- The DNS servers of the network the phone is on, for Thought Mesh on the
-         phone (Android has no /etc/resolv.conf for it to read), so Dropbox
-         sync can find Dropbox. -->
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Finding Thought Mesh servers on the Wi-Fi: a broadcast whose answers some
          drivers drop unless the app holds a multicast lock. -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-    <!-- Thought Mesh on the phone runs as a foreground service, so it keeps
-         working while the app is in the background and says so. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- A download's progress, from a server's page. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- allowBackup off: the vault is the person's own notes, kept elsewhere
-         by Dropbox sync, and the cloud settings beside it hold an OAuth token
-         that has no business in somebody else's backup. -->
+    <!-- allowBackup off: the phone's vault is the person's own notes, kept
+         elsewhere by Dropbox sync or a zip export, and the cloud settings
+         beside it hold an OAuth token that has no business in somebody
+         else's backup. -->
     <application
         android:name=".ThoughtMeshApp"
         android:allowBackup="false"
@@ -43,6 +38,23 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- Run on this phone: the native app (Compose), over the phone's vault. -->
+        <activity
+            android:name=".phone.NativeActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- The launcher's "Switch to server / Switch to phone" (a dynamic
+             shortcut, see Modes): flips the mode and is gone. -->
+        <activity
+            android:name=".SwitchModeActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.ThoughtMesh.Invisible" />
 
         <activity
             android:name=".SetupActivity"
@@ -72,8 +84,8 @@
             android:theme="@style/Theme.ThoughtMesh.Invisible" />
 
         <!-- "Thought Mesh" in the share sheet: shared text or a link becomes a
-             new note or a paragraph in today's note (ShareActivity). Text
-             only: it is the API's own POST/PUT of a note, nothing else. -->
+             new note or a paragraph in today's note (ShareActivity) — through
+             a server's own API, or into the phone's vault. Text only. -->
         <activity
             android:name=".ShareActivity"
             android:excludeFromRecents="true"
@@ -87,14 +99,6 @@
             </intent-filter>
         </activity>
 
-        <service
-            android:name=".ServerService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Runs the user's own self-hosted note server (a folder of markdown files) on the device, which the app's interface and other devices on the user's network connect to, and which syncs the notes with the user's Dropbox on a schedule." />
-        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

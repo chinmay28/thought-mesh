@@ -39,9 +39,6 @@ data class Origin(val scheme: String, val host: String, val port: Int) {
         /** The port thoughtmesh listens on unless told otherwise. */
         const val DEFAULT_PORT = 8881
 
-        /** The full-stack server: on this phone. */
-        fun loopback(port: Int): Origin = Origin("http", "127.0.0.1", port)
-
         /**
          * Reads what somebody typed into "server address".
          *

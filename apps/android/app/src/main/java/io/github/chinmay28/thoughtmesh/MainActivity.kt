@@ -1,13 +1,10 @@
 package io.github.chinmay28.thoughtmesh
 
-import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.net.http.SslError
-import android.os.Build
 import android.os.Bundle
 import android.os.Message
 import android.view.View
@@ -30,7 +27,6 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -39,14 +35,15 @@ import io.github.chinmay28.thoughtmesh.core.AcceptTypes
 import io.github.chinmay28.thoughtmesh.core.AppLinks
 import io.github.chinmay28.thoughtmesh.core.AppConfig
 import io.github.chinmay28.thoughtmesh.core.AppMode
+import io.github.chinmay28.thoughtmesh.core.ModeSwitch
 import io.github.chinmay28.thoughtmesh.core.Navigation
 import io.github.chinmay28.thoughtmesh.core.NavigationPolicy
 import io.github.chinmay28.thoughtmesh.core.Origin
-import io.github.chinmay28.thoughtmesh.core.ServerState
 
 /**
- * The app: Thought Mesh's own web client, in a web view, from whichever server
- * the settings name — another machine's, or the one on this phone.
+ * Connect to a server: Thought Mesh's own web client, in a web view, from the
+ * server the settings name. (Run on this phone is [phone.NativeActivity]; this
+ * activity is also the launcher entry, and hands over to it in that mode.)
  *
  * Everything Thought Mesh does in a browser it does here, because it is the
  * same page: notes, wikilinks and backlinks, folders, the graph, today's note,
@@ -73,7 +70,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var fullscreen: FrameLayout
 
     private var bridge: PageBridge? = null
-    private var unobserve: (() -> Unit)? = null
     private var loaded = false
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
@@ -95,16 +91,15 @@ class MainActivity : AppCompatActivity() {
         cb.onReceiveValue(uris)
     }
 
-    private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         store = ConfigStore(this)
         config = store.load()
         pendingPath = intent?.getStringExtra(EXTRA_PATH)?.let(AppLinks::safe)
-        if (!config.configured) {
-            startActivity(Intent(this, SetupActivity::class.java))
+        if (config.mode != AppMode.REMOTE) {
+            // The first screen, or the phone's own app: not a web view.
+            Modes.open(this, config, intent?.getStringExtra(EXTRA_PATH))
             finish()
             return
         }
@@ -119,6 +114,12 @@ class MainActivity : AppCompatActivity() {
         fullscreen = findViewById(R.id.fullscreen)
         findViewById<View>(R.id.retry).setOnClickListener { retry() }
         findViewById<View>(R.id.settings).setOnClickListener { openSettings() }
+        findViewById<View>(R.id.use_phone).setOnClickListener { Modes.switchTo(this, AppMode.ON_PHONE) }
+        findViewById<TextView>(R.id.mode_label).text = getString(R.string.mode_server, ModeSwitch.currentLabel(config))
+        findViewById<TextView>(R.id.mode_switch).apply {
+            text = ModeSwitch.switchLabel(config)
+            setOnClickListener { Modes.toggle(this@MainActivity) }
+        }
 
         // The page lays itself out for the screen it is given; the bars and
         // the keyboard are kept out of it here.
@@ -144,11 +145,7 @@ class MainActivity : AppCompatActivity() {
         }
         origin = o
         setUpWebView(o)
-
-        when (config.mode) {
-            AppMode.ON_PHONE -> startOnPhone()
-            else -> load()
-        }
+        load()
     }
 
     /** singleTask: a shortcut or a share while the app is open lands here. */
@@ -167,70 +164,29 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (!::config.isInitialized || !config.configured) return
+        if (!::config.isInitialized) return
         val now = store.load()
         if (now == config) return
-        // Back from settings with something changed.
-        val before = config
+        // Back from settings with something changed: another server, or the phone.
         config = now
-        when {
-            now.mode == AppMode.REMOTE && before.mode == AppMode.ON_PHONE -> LocalServer.stop(this)
-            now.mode == AppMode.ON_PHONE && before.serverChanged(now) -> LocalServer.restart(this)
+        if (now.mode != AppMode.REMOTE) {
+            Modes.open(this, now)
+            finish()
+        } else {
+            recreate()
         }
-        if (now.origin().getOrNull() != origin || now.mode != before.mode) recreate()
     }
 
     override fun onDestroy() {
-        unobserve?.invoke()
         bridge?.close()
         if (::web.isInitialized) {
             (web.parent as? ViewGroup)?.removeView(web)
             web.destroy()
         }
-        // Leaving the app (not turning the phone): the server goes too,
-        // unless it was asked to keep running.
-        if (isFinishing && ::config.isInitialized && config.mode == AppMode.ON_PHONE && !store.load().keepRunning) {
-            LocalServer.stop(this)
-        }
         super.onDestroy()
     }
 
-    // --- Thought Mesh on this phone ---
-
-    private fun startOnPhone() {
-        if (!LocalServer.available(this)) {
-            showProblem(getString(R.string.setup_phone_unavailable), null, retry = false)
-            return
-        }
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        showWaiting(getString(R.string.starting_server))
-        unobserve = LocalServer.observe { s -> runOnUiThread { onServerState(s) } }
-        LocalServer.start(this)
-    }
-
-    private fun onServerState(s: ServerState) {
-        if (isFinishing || isDestroyed) return
-        when (s) {
-            is ServerState.Running -> if (!loaded) load() else hideStatus()
-            is ServerState.Starting -> if (!loaded) showWaiting(getString(R.string.starting_server))
-            is ServerState.Restarting -> showWaiting(getString(R.string.restarting_server))
-            is ServerState.Failed -> showProblem(getString(R.string.server_failed), s.logTail.takeLast(3_000), retry = true)
-            is ServerState.Stopped -> Unit
-        }
-    }
-
-    private fun retry() {
-        if (config.mode == AppMode.ON_PHONE && LocalServer.state !is ServerState.Running) {
-            showWaiting(getString(R.string.starting_server))
-            LocalServer.restart(this)
-        } else {
-            load()
-        }
-    }
+    private fun retry() = load()
 
     // --- the web view ---
 
@@ -256,7 +212,7 @@ class MainActivity : AppCompatActivity() {
         // Says which app and build is asking, in the server's request log.
         web.settings.userAgentString = web.settings.userAgentString + " ThoughtMeshApp/" + BuildConfig.VERSION_NAME
 
-        bridge = PageBridge(this, o, config.mode ?: AppMode.REMOTE, ::openSettings).also { it.install(web) }
+        bridge = PageBridge(this, o, AppMode.REMOTE, ::openSettings).also { it.install(web) }
 
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =

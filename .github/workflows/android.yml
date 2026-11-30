@@ -1,9 +1,11 @@
 name: Thought Mesh (Android app)
 
-# Builds the phone app and runs its tests whenever it changes, or anything it
-# packages does: in full-stack mode the APK carries the thoughtmesh server
-# itself, built from server/ with the web client embedded, so a change to the
-# server or the web client is a change to the app.
+# Builds the phone app and runs its tests whenever it changes, or what it is
+# checked against: the server's discovery responder and the icon generator
+# (Go), and the web client whose pages a server shows and whose rules the
+# native mode mirrors. The APK carries no server and no web build — "Run on
+# this phone" is native (Compose, with the domain in :core) — so neither Go
+# nor Node is needed to build it.
 
 on:
   pull_request:
@@ -37,23 +39,10 @@ jobs:
         working-directory: apps/android
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0 # the web bundle's version is the commit count
 
       - uses: actions/setup-go@v5
         with:
           go-version-file: server/go.mod
-
-      # The server inside the APK embeds the web client, which the Gradle
-      # build makes with `npm run build --workspace @thoughtmesh/web`.
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-
-      - name: Install web dependencies
-        working-directory: .
-        run: npm ci
 
       - uses: actions/setup-java@v4
         with:
@@ -62,13 +51,12 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # The Go side the app depends on — what it starts the server with
-      # (cmd/thoughtmesh), the DNS and zone it hands it (hostenv), the search
-      # it answers (discovery) — and the icons it carries, derived from
-      # icon.svg.
+      # The Go side the app depends on — the search a server answers
+      # (discovery), which "Find on this network" asks — and the icons it
+      # carries, derived from icon.svg.
       - name: Go tests the app relies on
         working-directory: server
-        run: go test -count=1 ./cmd/thoughtmesh/ ./internal/hostenv/ ./internal/discovery/ ./cmd/thoughtmesh-icons/
+        run: go test -count=1 ./internal/discovery/ ./cmd/thoughtmesh-icons/
 
       # Everything the app decides, as plain JVM tests.
       - name: Unit tests
@@ -81,19 +69,14 @@ jobs:
       - name: Build
         run: ./gradlew --no-daemon :app:assembleRelease
 
-      # An APK without the server builds fine and then has no full-stack
-      # mode at all, so its absence fails the build. So does a server built
-      # without the web client in it.
-      - name: Check the server is in the APK
+      # The thin client's bridge is in; the server that full-stack mode used
+      # to carry is not (the phone mode is native now).
+      - name: Check what the APK carries
         run: |
           apk=$(ls app/build/outputs/apk/release/*.apk)
-          unzip -l "$apk" | grep -q "lib/arm64-v8a/libthoughtmesh.so" || { echo "no libthoughtmesh.so for arm64-v8a in $apk" >&2; exit 1; }
           unzip -l "$apk" | grep -q "assets/thoughtmesh-bridge.js" || { echo "no page bridge in $apk" >&2; exit 1; }
-          so=app/build/generated/thoughtmeshServer/jniLibs/arm64-v8a/libthoughtmesh.so
-          file "$so" | grep -q "ARM aarch64" || { file "$so"; echo "libthoughtmesh.so is not an arm64 binary" >&2; exit 1; }
-          grep -q 'id="root"' ../../server/cmd/thoughtmesh/webdist/index.html || { echo "the embedded web client is not a real build" >&2; exit 1; }
-          grep -q 'dev-badge-full.png' "$so" || { echo "libthoughtmesh.so carries no web client" >&2; exit 1; }
-          echo "libthoughtmesh.so present for arm64-v8a, with the web client embedded"
+          if unzip -l "$apk" | grep -q "libthoughtmesh.so"; then echo "a server binary is in $apk" >&2; exit 1; fi
+          echo "bridge present, no server binary"
 
       - uses: actions/upload-artifact@v4
         with:

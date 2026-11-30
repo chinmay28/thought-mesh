@@ -64,9 +64,4 @@ class OriginTest {
         assertNull(Origin.of("blob:http://a.test/123"))
         assertNull(Origin.of("mailto:me@a.test"))
     }
-
-    @Test
-    fun loopbackIsTheFullStackServer() {
-        assertEquals("http://127.0.0.1:8881", Origin.loopback(8881).toString())
-    }
 }

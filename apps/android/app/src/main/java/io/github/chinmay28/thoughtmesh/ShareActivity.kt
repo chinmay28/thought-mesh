@@ -8,11 +8,10 @@ import androidx.appcompat.app.AppCompatActivity
 import io.github.chinmay28.thoughtmesh.core.AppLinks
 import io.github.chinmay28.thoughtmesh.core.AppMode
 import io.github.chinmay28.thoughtmesh.core.Capture
-import io.github.chinmay28.thoughtmesh.core.Health
 import io.github.chinmay28.thoughtmesh.core.NotesHttp
 import io.github.chinmay28.thoughtmesh.core.Origin
-import io.github.chinmay28.thoughtmesh.core.ServerState
 import io.github.chinmay28.thoughtmesh.core.SharedText
+import io.github.chinmay28.thoughtmesh.phone.PhoneVault
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
@@ -21,10 +20,10 @@ import kotlin.concurrent.thread
  * "Thought Mesh" in the share sheet: text or a link shared from another app
  * becomes a new note, or a new paragraph in today's journal note.
  *
- * The question is asked natively, over whatever app it came from, and the
- * note is written through the server's own API ([Capture]) — the server
- * still names, files and links it — then opened in the app. On the phone's
- * own server, the server is started first if it is not running.
+ * The question is asked natively, over whatever app it came from. Connected
+ * to a server, the note is written through the server's own API ([Capture]),
+ * so the server still names, files and links it; on the phone it is written
+ * into the phone's vault by the same rules (core/mesh/Notes). Then it opens.
  */
 class ShareActivity : AppCompatActivity() {
 
@@ -38,7 +37,9 @@ class ShareActivity : AppCompatActivity() {
         }
         if (body == null) return done(getString(R.string.capture_empty))
         val config = ConfigStore(this).load()
-        val origin = config.origin().getOrNull() ?: return done(getString(R.string.capture_not_set_up))
+        if (!config.configured) return done(getString(R.string.capture_not_set_up))
+        val origin = config.origin().getOrNull()
+        if (config.mode == AppMode.REMOTE && origin == null) return done(getString(R.string.capture_not_set_up))
 
         AlertDialog.Builder(this)
             .setTitle(R.string.capture_title)
@@ -50,23 +51,24 @@ class ShareActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun save(origin: Origin, mode: AppMode?, body: String, today: Boolean) {
+    private fun save(origin: Origin?, mode: AppMode?, body: String, today: Boolean) {
         Toast.makeText(this, R.string.capture_saving, Toast.LENGTH_SHORT).show()
-        val onPhone = mode == AppMode.ON_PHONE
-        if (onPhone && LocalServer.state !is ServerState.Running) LocalServer.start(this)
         thread(name = "thoughtmesh-capture") {
             val result = runCatching {
-                if (onPhone) {
-                    Health.await(timeoutMs = 60_000) { LocalServer.probe(origin) }
-                        ?: error(getString(R.string.server_failed))
+                if (mode == AppMode.ON_PHONE || origin == null) {
+                    val phone = PhoneVault.get(this)
+                    val notes = phone.notes
+                    (if (today) notes.appendToToday(body) else notes.newFromBody(body)).path.also { phone.changed() }
+                } else {
+                    val capture = Capture(HttpNotes(origin))
+                    if (today) capture.appendToToday(body) else capture.newNote(body)
                 }
-                val capture = Capture(HttpNotes(origin))
-                if (today) capture.appendToToday(body) else capture.newNote(body)
             }
             runOnUiThread {
                 result.fold(
                     onSuccess = { path ->
                         Toast.makeText(this, if (today) R.string.capture_saved_today else R.string.capture_saved_new, Toast.LENGTH_SHORT).show()
+                        // MainActivity hands over to the phone's app in that mode.
                         startActivity(
                             Intent(this, MainActivity::class.java)
                                 .putExtra(MainActivity.EXTRA_PATH, AppLinks.note(path))

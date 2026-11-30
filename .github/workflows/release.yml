@@ -204,23 +204,20 @@ jobs:
 
       # The phone app, stamped with this commit's version: the name the
       # binaries carry, and the commit count as the version code, which only
-      # grows. Full stack: it carries the thoughtmesh server for arm64,
-      # built from this same commit with the same web client embedded.
+      # grows. A thin client for a server, or the native app on the phone's
+      # own vault; it carries no server.
       - name: Build thought-mesh.apk
         working-directory: apps/android
         run: |
           set -euo pipefail
           ./gradlew --no-daemon :core:test :app:assembleRelease \
             -PappVersionName="${{ steps.version.outputs.version }}" \
-            -PappVersionCode="${{ steps.version.outputs.patch }}" \
-            -PappVersionDate="${{ steps.version.outputs.date }}"
+            -PappVersionCode="${{ steps.version.outputs.patch }}"
           apks=(app/build/outputs/apk/release/*.apk)
           if [ "${#apks[@]}" -ne 1 ] || [ ! -f "${apks[0]}" ]; then
             echo "expected exactly one release APK, found: ${apks[*]}" >&2
             exit 1
           fi
-          unzip -l "${apks[0]}" | grep -q "lib/arm64-v8a/libthoughtmesh.so" \
-            || { echo "the APK has no server in it" >&2; exit 1; }
           apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)apksigner"
           "$apksigner" verify "${apks[0]}"
           cp "${apks[0]}" ../../dist/thought-mesh.apk

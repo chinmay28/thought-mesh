@@ -15,15 +15,19 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import io.github.chinmay28.thoughtmesh.core.AppMode
 import io.github.chinmay28.thoughtmesh.core.DiscoveryProtocol
-import io.github.chinmay28.thoughtmesh.core.Origin
+import io.github.chinmay28.thoughtmesh.core.ModeSwitch
 import kotlin.concurrent.thread
 
 /**
  * The first screen: is Thought Mesh on another machine, or on this phone?
  *
- * Only the choice is made here; everything else is Thought Mesh's own web
- * client, which comes next. The developer badge sits at the bottom, as it does
- * in the web client's header, and throws itself up full screen when tapped.
+ * Only the choice is made here: a server's own web client comes next, or the
+ * phone's native app. The developer badge sits at the bottom, as it does in
+ * the web client's header, and throws itself up full screen when tapped.
+ *
+ * Opened with [EXTRA_PICK_SERVER] it is the address screen of a switch to a
+ * server from the phone: the server card is chosen, nothing is saved until
+ * an address parses, and Back returns to the phone's app as it was.
  */
 class SetupActivity : AppCompatActivity() {
     private var mode: AppMode? = null
@@ -64,32 +68,29 @@ class SetupActivity : AppCompatActivity() {
         val existing = store.load()
         address.setText(existing.serverAddress)
 
-        val canRunHere = LocalServer.available(this)
-        if (!canRunHere) {
-            phone.isEnabled = false
-            phone.alpha = 0.5f
-            findViewById<android.widget.TextView>(R.id.phone_body).setText(R.string.setup_phone_unavailable)
-        }
+        val pickServer = intent.getBooleanExtra(EXTRA_PICK_SERVER, false)
 
         remote.setOnClickListener { choose(AppMode.REMOTE) }
-        phone.setOnClickListener { if (canRunHere) choose(AppMode.ON_PHONE) }
+        phone.setOnClickListener { choose(AppMode.ON_PHONE) }
         address.doAfterTextChanged { addressLayout.error = null; refresh() }
         find.setOnClickListener { discover() }
         go.setOnClickListener {
             val m = mode ?: return@setOnClickListener
-            var c = store.load().copy(mode = m)
-            if (m == AppMode.REMOTE) {
-                val o = Origin.parse(address.text.toString()).getOrElse {
+            val current = store.load()
+            val next = if (m == AppMode.REMOTE) {
+                ModeSwitch.withAddress(current, address.text.toString()).getOrElse {
                     addressLayout.error = it.message
                     return@setOnClickListener
                 }
-                c = c.copy(serverAddress = o.toString())
+            } else {
+                current.copy(mode = AppMode.ON_PHONE)
             }
-            store.save(c)
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            store.save(next)
+            Modes.publishShortcut(this)
+            Modes.open(this, next)
             finish()
         }
-        choose(existing.mode ?: if (canRunHere) null else AppMode.REMOTE)
+        choose(if (pickServer) AppMode.REMOTE else existing.mode)
     }
 
     private fun choose(m: AppMode?) {
@@ -106,6 +107,11 @@ class SetupActivity : AppCompatActivity() {
             AppMode.ON_PHONE -> true
             null -> false
         }
+    }
+
+    companion object {
+        /** Switching to a server with no address yet: ask for one, change nothing on Back. */
+        const val EXTRA_PICK_SERVER = "io.github.chinmay28.thoughtmesh.PICK_SERVER"
     }
 
     private fun discover() {
