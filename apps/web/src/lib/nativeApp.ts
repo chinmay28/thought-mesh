@@ -9,10 +9,9 @@
  */
 export interface ThoughtMeshApp {
   platform: 'android';
-  /** "remote": the server is on another machine. ("on_phone" came from app
-   *  builds that ran the server on the phone; the phone mode is native now.) */
+  /** "remote": the server is on another machine; "on_phone": it is the phone. */
   mode: 'remote' | 'on_phone';
-  /** Opens the app's own settings screen (which server, or the phone's own notes). */
+  /** Opens the app's own settings screen (which server, the server on the phone). */
   openSettings(): Promise<unknown>;
 }
 

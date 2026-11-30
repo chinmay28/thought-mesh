@@ -1,183 +1,192 @@
 # Thought Mesh for Android — how it is built
 
-The app (`apps/android`) has two modes, chosen on SAND Vault's two-card first
-screen and switched with one tap at any time:
-
-- **Connect to a server** — Thought Mesh's own web client, in a web view, from
-  a server on another machine (thin client).
-- **Run on this phone** — a native Kotlin/Compose Thought Mesh over a vault of
-  plain markdown files in the app's private storage. No server process and no
-  web view in this mode.
-
-Using it is in the [guide](../../docs/android.md). It is modelled on SAND
-Vault for Android in SAND Harbor, by way of its siblings HomeAPI and HostMan.
+The app (`apps/android`) is Thought Mesh's own web client in a web view, in
+front of one of two servers: a server on another machine (thin client), or the
+real `thoughtmesh` binary running on the phone (full stack). Using it is in the
+[guide](../../docs/android.md). It is modelled file for file on SAND Vault for
+Android in SAND Harbor, by way of its siblings HomeAPI and HostMan.
 
 ```
- ┌──────────────────────────────── the phone ─────────────────────────────────┐
- │  SetupActivity (first screen)        Modes ── core/ModeSwitch (one tap)    │
- │        │                                 │                                 │
- │        ▼                                 ▼                                 │
- │  MainActivity — server            phone.NativeActivity — Compose           │
- │   strip: "Server · pi.local"        top bar: "On this phone"               │
- │   WebView ── the server's page       Notes · Note · Editor · Folders       │
- │   thoughtmesh-bridge.js ⇄ PageBridge  Graph · Today · Sync                 │
- │        │                                 │                                 │
- │        │                         PhoneVault ── :core (mesh/*, sync/*)      │
- │        │                          files/thoughtmesh/vault/      ← the notes│
- │        │                          files/thoughtmesh/thoughtmesh-cloud.json │
- │        │                          (+ -sync-state.json, -sync-base/, zips)  │
- │  ShareActivity ── core/Capture (HTTP)  or  core/mesh/Notes (the vault)     │
- └────────┼─────────────────────────────────┼─────────────────────────────────┘
-          ▼                                 ▼
-   http(s)://server:8881              Dropbox (two-way sync, paste-a-code)
-   UDP 8882 THOUGHTMESH-DISCOVER/1 (Find on this network)
+ ┌──────────────────────── the phone ───────────────────────────────┐
+ │  MainActivity                                    ShareActivity    │
+ │   WebView ── Thought Mesh's web client,          (share sheet)    │
+ │     ▲        from Origin only                    Capture ──┐      │
+ │     │  thoughtmesh-bridge.js (document start, Origin only)  │      │
+ │     │  ThoughtMeshAndroid ⇄ PageBridge: settings, save, share     │
+ │     │                                       POST/PUT /api/notes   │
+ │     │ thin client            full stack                    │      │
+ │     │     │               http://127.0.0.1:8881  ◄──────────┘      │
+ │     │     │                     ▲                                 │
+ │     │     │  ServerService ── ServerSupervisor ── libthoughtmesh.so│
+ │     │     │  (foreground)       restart, log    serve --vault …   │
+ │     │     │                     ▲  THOUGHTMESH_DNS_FILE ← DnsWatcher
+ └─────┼─────┼─────────────────────┼─────────────────────────────────┘
+       │     ▼                     ▼
+       │  http(s)://server:8881    Dropbox (two-way sync)
+       └── UDP 8882 THOUGHTMESH-DISCOVER/1 (Find on this network)
 ```
 
-## Why native on the phone
+## One interface, two servers
 
-Until v2026.11.21 the phone mode ran the real `thoughtmesh` server on the
-phone (`libthoughtmesh.so`, a foreground service, a DNS watcher) and showed
-its web client. That is gone: the phone mode is now an app of its own, so
-nothing runs in the background, there is no loopback port for other apps to
-reach, and the APK needs neither Go nor Node to build.
+The web client already does everything, and is built for a phone. A native
+client would have to be written again for each screen and would fall behind
+the moment the web gained one, so the app shows the server's page and adds
+only what a web view lacks. The two modes differ in one thing, the origin the
+web view opens: the configured server, or `http://127.0.0.1:<port>`. The
+bridge, navigation rules and the share target are the same code keyed on that
+origin.
 
-The cost is a second implementation of the domain, which is exactly what the
-server's rule — "the server owns the logic" — warns about. So the port is
-held to the server's answers, not to its spirit:
+## The server on the phone
 
-- **Everything that decides lives in `:core`** (plain Kotlin, no Android
-  imports), ported from the Go server and the web client file by file, with
-  their own test cases ported as JUnit tests — same inputs, same answers:
+- **The binary.** Gradle's `buildThoughtmeshServer-arm64-v8a` (before
+  `preBuild`) runs `go build` with `CGO_ENABLED=0 GOOS=android GOARCH=arm64`,
+  stamped with the version, into `lib/arm64-v8a/libthoughtmesh.so`. Android
+  executes files only from an app's native library directory, and only when
+  they are installed as files (`useLegacyPackaging`), hence the name.
+  `GOOS=android` rather than a static linux binary, as SAND Vault does:
+  Thought Mesh has no SQLite and no C at all, so the android port builds
+  without cgo and reads the system's zone database. The binary embeds the web
+  client, so the build first runs `npm run build --workspace @thoughtmesh/web`
+  (skipped when `apps/web` is unchanged) and syncs `apps/web/dist` into
+  `server/cmd/thoughtmesh/webdist`, as the release workflow and quickstart do.
+  `-PappServer=false` builds a thin client without Go or Node;
+  `-PappServerAbis=arm64-v8a,x86_64` adds an emulator build (static linux,
+  `timetzdata`).
+- **The files are the data — still.** `core/ServerLaunch` passes
+  `--vault <files>/thoughtmesh/vault` and `--cloud-settings
+  <files>/thoughtmesh/thoughtmesh-cloud.json`: the vault holds notes and
+  nothing else, and the Dropbox settings, tokens, sync state and pre-sync
+  backups live beside it, never in it — the server's own rule, which a test in
+  `ServerLaunchTest` pins.
+- **What Android lacks**, and how the server is told (all additive; each is
+  inert unset, so it is the same binary as everywhere else):
+  - `/etc/resolv.conf`. Dropbox sync needs names resolved. `DnsWatcher` writes
+    the current network's DNS servers to a file on every network change and
+    names it in `THOUGHTMESH_DNS_FILE`;
+    [`server/internal/hostenv`](../../server/internal/hostenv) installs a
+    resolver that re-reads it (`THOUGHTMESH_DNS`, 1.1.1.1 and 8.8.8.8, only
+    while the phone names none). Ported from HostMan.
+  - The local zone: Go on Android starts in UTC; `THOUGHTMESH_TZ` carries the
+    phone's, which history subjects, sync times and the log are written in.
+  - `git`. Version history shells out to it, and a phone has none: the server
+    turns history off by itself (`history.Repo.Available()` is false, every
+    call a no-op, the API says `available: 0`), exactly as on any machine
+    without git — `cmd/thoughtmesh`'s `TestHistoryWithoutGitIsOffNotAnError`
+    pins that it starts. Cloud sync then keeps its pre-sync zip backups, the
+    undo it uses wherever history is missing. Dropbox sync is how a phone
+    vault is backed up and shared.
+  - `HOME` and `TMPDIR` point at the app's own directories (`/sdcard` and
+    `/data/local/tmp` are not writable).
+- **Binding.** `--host 127.0.0.1 --discovery-port 0` by default: only this
+  phone's apps can reach it. *Serve other devices* passes `--host 0.0.0.0
+  --discovery-port 8882`.
+- **Keeping it running.** `ServerService` is a foreground service
+  (`specialUse`) owning one `core/ServerSupervisor`, exactly as SAND Vault's:
+  health wait on `/api/health`, restart with backoff, left down after five
+  exits in two minutes (with the log's tail), SIGTERM then SIGKILL (a note
+  write is write-then-rename, so none is left half written), and a server an
+  earlier run left behind found in `/proc` by its program path and ended first.
 
-  | `:core` | ported from | tests ported from |
-  | --- | --- | --- |
-  | `mesh/Paths`, `mesh/Vault` | `server/internal/vault` (CleanPath, SanitizeName, CleanFilePath, write-then-rename, pruning) | `vault_test.go` |
-  | `mesh/Links`, `mesh/Mesh` | `server/internal/mesh` (wikilinks outside code fences, resolution, backlinks, graph, search, rename with link rewriting, folders) | `mesh_test.go`, `folders_test.go` |
-  | `mesh/Merge` | `server/internal/merge` (diff3) | `merge_test.go` |
-  | `mesh/Notes` | `server/internal/api` (create, save with `base_mtime_ms`), `/today`, the composer | — (new) |
-  | `mesh/VaultArchive` | `vault.Zip` / `RestoreZip` (layout, hostile-archive refusals) | `archive_test.go`'s guarantees |
-  | `mesh/Markdown` | `apps/web/src/lib/markdown.tsx` (as a tree the app draws) | `markdown.test.tsx` |
-  | `mesh/EditorOps` | `components/Editor.tsx` (toolbar, `[[` autocomplete) | — (new) |
-  | `mesh/GraphLayout`, `mesh/RelativeTime` | `lib/graph.ts`, `lib/time.ts` | `graph.test.ts`, `time.test.ts` |
-  | `sync/Plan` | `cloud.decide()` / `buildPlan` | `TestPlanDecisions`, `TestContentHash…` |
-  | `sync/CloudSync` | `cloud.Service` + `sync.go` (the run, conflicts, resolve, backups) | `sync_test.go`, `service_test.go` |
-  | `sync/Dropbox` | `cloud/dropbox.go` | `dropbox_test.go` |
-  | `sync/CloudSettings`, `sync/SyncState` | `cloud/store.go`, `cloud/state.go` — the same JSON files | a test that reads a server-written file |
+`core/ServerLaunch.kt` is the whole command line and environment, tested on
+its own — including that every flag it passes is one `cmd/thoughtmesh`
+declares and every variable one `hostenv` reads.
 
-  A change to one of those server files is a change to its port: update both,
-  and the ported test with them.
-- **The data is the same data.** The phone's vault is the server's on-disk
-  format — a folder of `.md` files and nothing else — so it moves by copying:
-  the Sync page exports it as a zip in the server's archive layout (unzip it
-  into `--vault`) and imports one (an export, a server's pre-sync backup, a
-  zipped Obsidian vault). The Dropbox settings, sync state and base cache are
-  the server's own files, beside the vault (`core/PhoneData`), at the paths
-  the full-stack server used — so a phone that ran it keeps its notes and its
-  Dropbox connection.
-- **The screens draw; they don't decide.** `phone/*` is Compose over
-  `PhoneVault` (one per process: the mesh's parse cache is shared, and a
-  `revision` flow tells open screens to reload). The web's design tokens are
-  in `phone/Theme.kt` under their CSS names, light and dark; its icons are in
-  `phone/Icons.kt`, the same strokes.
+## Native where it pays
 
-## Sync on the phone
-
-`core/sync/CloudSync` is the server's engine: the three-way plan against what
-both sides last agreed on, uploads conditional on the revision last seen (a
-refusal is a conflict, not a failure), conflicts parked and settled by keep
-mine / take theirs / merge (each leaving both sides holding the same bytes),
-and a file-level failure never aborting the run. What a phone lacks:
-
-- **git** — so no history commit before a run; the pre-sync zip backup is the
-  undo, exactly as on a server without git.
-- **an https origin** — so the connection is always paste-a-code (PKCE, no
-  redirect URI, and the code redeemed without one). The pending verifier is
-  kept in a 0600 file beside the settings for its 15 minutes, since Android
-  may stop the app while the person is in the browser.
-- **a goroutine** — a scheduled run happens when the app comes to the front
-  and one is due (`runIfDue`). Background sync while closed is not built.
-
-## Switching modes
-
-`core/ModeSwitch` is the one decision behind every switch (the native top
-bar's ⋯, the strip above the web view, the launcher shortcut, Settings):
-to the phone always applies; to a server applies when an address is
-remembered, and otherwise asks for one *without saving the mode*, so Back
-returns to the phone unchanged. `Modes` acts on it and re-publishes the
-dynamic launcher shortcut, whose label ("Switch to server" / "Switch to
-phone") follows the mode. Both modes' state is kept side by side in
-`ConfigStore`; a switch moves no data.
-
-## Native where it pays, in both modes
-
-- **A share target** (`ShareActivity`, `core/SharedText`, `core/NoteName`).
-  Shared text becomes a new note (named by the composer's rules —
-  `NoteNameTest` holds `noteName.test.ts`'s cases) or a paragraph in today's
-  note: through a server's API (`core/Capture`, with `base_mtime_ms`), or into
-  the phone's vault by the same rules (`core/mesh/Notes`).
-- **Launcher shortcuts**: Today (`/today`), New note (`/?new=1`), Settings, and
-  the mode switch. `MainActivity.EXTRA_PATH` takes a web client path, never an
-  address: `core/AppLinks.safe` keeps it to one, and `core/NativeRoute` reads
-  it as a place in the native app, so the same shortcut works in both modes.
+- **A share target** (`ShareActivity`, `core/Capture`, `core/SharedText`,
+  `core/NoteName`). Text or a link shared from another app becomes a new note
+  or a paragraph in today's journal note, written through the server's own
+  API — `POST /api/notes`, or `GET` + `PUT` with `base_mtime_ms` — so the
+  server still names, files and links it. A new note is named from its first
+  line by the web composer's rules (`NoteNameTest` holds the cases of
+  `noteName.test.ts`), stepping past taken names on a 409 as the composer does;
+  today's note is created as `/today` creates it, and a 409 on the save reads
+  it again rather than overwriting an edit made meanwhile. On the phone's own
+  server, the server is started first. The note then opens in the app.
+- **Launcher shortcuts**: Today (`/today`), New note (`/?new=1`, the composer
+  the web's "+" opens) and Settings. `MainActivity.EXTRA_PATH` takes a path,
+  never an address: `core/AppLinks.safe` keeps it to one on the configured
+  origin.
 - **Find on this network** (`LanDiscovery`, `core/DiscoveryProtocol`, the Go
-  responder in [`server/internal/discovery`](../../server/internal/discovery)).
+  responder in [`server/internal/discovery`](../../server/internal/discovery)):
+  a UDP broadcast of `THOUGHTMESH-DISCOVER/1` to port 8882, answered with port,
+  name and version, only to private addresses and never on a loopback bind.
   `DiscoveryProtocolTest` checks the constants against the Go source.
-- **Downloads and the share sheet** for a server's page (the bridge,
-  `Downloads`, `Sharing`, `SaveToDownloadsActivity`).
-- **The developer badge** on the first screen, in settings and in the native
-  top bar, with the web client's full-screen flash (`core/DevFlash`).
+- **Downloads and the share sheet** (the bridge, `Downloads`, `Sharing`,
+  `SaveToDownloadsActivity`): ported whole. Thought Mesh's page downloads
+  nothing today; `<a download>` and `navigator.share({files})` work the day it
+  does, into *Downloads/Thought Mesh*.
+- **The developer badge** on the setup screen and in settings, with the web
+  client's full-screen flash (`core/DevFlash`, checked against `styles.css`'s
+  keyframes by a test).
 
-## Navigation and the bridge (server mode)
+Not built, on purpose: a native editor (the web client is the interface),
+version history on the phone (it would mean shipping git), and full stack on
+32-bit ARM.
 
-`core/NavigationPolicy` keeps only the server's pages (and `blob:`/`data:`) in
-the web view; other `http(s)` goes to the phone's browser; `intent:` is
-launched only after dropping any component or selector; `javascript:`,
-`file:`, `content:` and the like are refused. `assets/thoughtmesh-bridge.js`
-and the `ThoughtMeshAndroid` object are given to that origin alone. Messages
-are `core/Bridge.kt`; the script defines `window.thoughtmeshApp`, which is how
-the web client shows its ⚙ **App settings** button.
+## Navigation and the bridge
+
+`core/NavigationPolicy` keeps only the origin's pages (and `blob:`/`data:`) in
+the app; other `http(s)` — Dropbox's sign-in among them — goes to the phone's
+browser; `intent:` is launched only after dropping any component or selector
+and limiting it to browsable apps; `javascript:`, `file:`, `content:` and the
+like are refused.
+
+`assets/thoughtmesh-bridge.js` and the `ThoughtMeshAndroid` object are given
+to the origin alone (`addDocumentStartJavaScript` and `addWebMessageListener`
+with that origin as the only rule). Messages are `core/Bridge.kt`: `hello`,
+`settings`, and the chunked file transfer (`begin`/`chunk`/`end`, `fetch`,
+`share`) whose limits `core/Transfers.kt` enforces. The script defines
+`window.thoughtmeshApp`, which is how the web client knows to show its ⚙
+**App settings** button (`apps/web/src/lib/nativeApp.ts`, tested in
+`AppSettingsButton.test.tsx`); a browser has no such object and sees no
+change.
 
 ## Icons
 
-Every icon is derived from `apps/web/public/icon.svg` by
-[`server/cmd/thoughtmesh-icons`](../../server/cmd/thoughtmesh-icons)
-(`npm run icons`); `go test ./cmd/thoughtmesh-icons` fails when a committed
-copy has drifted or a `@drawable`/`@mipmap` reference names nothing. The
-developer badge PNGs are copies of `apps/web/public/dev-badge*.png`.
+Every icon is derived from `apps/web/public/icon.svg`, the mark the web client
+already shows, by [`server/cmd/thoughtmesh-icons`](../../server/cmd/thoughtmesh-icons)
+(`npm run icons`): the 48dp `mipmap-*/ic_launcher.png`, the adaptive icon's
+108dp foreground with the artwork in the 72dp safe zone over
+`ic_launcher_background` (the SVG's plate colour), its white silhouette as the
+themed (monochrome) icon and as the 24dp notification icon
+`drawable-*/ic_stat_thoughtmesh.png`, and `drawable-nodpi/thoughtmesh_logo.png`.
+It reads the SVG's small subset (rounded rects, round-capped lines, circles,
+groups that hand down paint) and renders it by signed distance, supersampled;
+anything outside that subset is an error, not a guess. `go test
+./cmd/thoughtmesh-icons` (part of `npm test`) fails when a committed copy has
+drifted, or a `@drawable`/`@mipmap` reference names nothing. The developer
+badge PNGs are copies of `apps/web/public/dev-badge*.png`.
 
 ## Code layout and checks
 
 ```
 apps/android/
 ├── core/   plain Kotlin, JVM-tested, no Android:
-│           mesh/  Paths, Vault, Links, Mesh, Merge, Notes, VaultArchive,
-│                  Markdown, EditorOps, GraphLayout, RelativeTime
-│           sync/  Plan, CloudSync, Dropbox, CloudSettings, SyncState
-│           AppConfig (+ ModeSwitch, PhoneData), NativeRoute, Origin,
-│           NavigationPolicy, AppLinks, Capture (+ SharedText, Journal),
+│           Origin, NavigationPolicy, AppConfig, ModeSwitch, ServerLaunch
+│           (+ DnsList, MachineName), ServerSupervisor (+ RestartPolicy,
+│           StaleServers), Health, AppLinks, Capture (+ SharedText, Journal),
 │           NoteName, Bridge, Transfers, FileNames, AcceptTypes,
 │           DiscoveryProtocol, DevFlash
-└── app/    the Android shell: SetupActivity, Modes (+ SwitchModeActivity),
-            MainActivity, PageBridge + assets/thoughtmesh-bridge.js,
-            SettingsActivity, ShareActivity, Downloads, Sharing,
-            SaveToDownloadsActivity, LanDiscovery, DevBadge, ConfigStore;
-            phone/ the native app: NativeActivity, PhoneVault, Theme, Icons,
-            NotesScreen, NoteScreen, EditorView, MarkdownView, PageScreens
-            (New note, Today, Folders, Graph), SyncScreen
+└── app/    the Android shell: MainActivity, PageBridge + assets/thoughtmesh-bridge.js,
+            ServerService + LocalServer + DnsWatcher, ShareActivity, Downloads,
+            Sharing, SaveToDownloadsActivity, SetupActivity, SettingsActivity,
+            LanDiscovery, DevBadge, ConfigStore
 ```
 
 ```bash
 cd apps/android
-./gradlew --no-daemon --max-workers=2 -PcoreOnly :core:test   # no Android SDK needed
-./gradlew --no-daemon --max-workers=2 :core:test :app:lintDebug :app:assembleRelease
+./gradlew --no-daemon -PcoreOnly :core:test          # no Android SDK needed
+./gradlew --no-daemon :core:test :app:lintDebug :app:assembleRelease
 ```
 
-The full build needs JDK 17+ and the Android SDK — no Go, no Node.
+The full build needs Go and Node (`npm ci` in the repository root first) as
+well as JDK 17+ and the Android SDK.
 
-Version: `-PappVersionName` and `-PappVersionCode` (the commit count), from
-`scripts/version.mjs`, as the release workflow passes them; without them the
-app is `dev`. CI is `.github/workflows/android.yml`; the release attaches the
-APK as `thought-mesh.apk`.
+Version: `-PappVersionName`, `-PappVersionCode` (the commit count) and
+`-PappVersionDate`, from `scripts/version.mjs`, as the release workflow passes
+them; without them the app is `dev`. CI is `.github/workflows/android.yml`;
+the release attaches the APK as `thought-mesh.apk`.
 
 ## Signing
 

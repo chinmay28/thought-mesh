@@ -118,9 +118,9 @@ Consequences, both ways:
 | Feature | Obsidian | Thought Mesh |
 | --- | --- | --- |
 | Same data on every device | 💰 Obsidian Sync, or DIY (iCloud/Syncthing/git) | ✅ inherent — one server, every client sees the same vault instantly |
-| Mobile apps | ✅ native iOS/Android | ✅ installable PWA (Add to Home Screen), and an Android app (`thought-mesh.apk` from the releases) that opens your server or runs natively on the phone; ❌ iOS app |
+| Mobile apps | ✅ native iOS/Android | ✅ installable PWA (Add to Home Screen), and an Android app (`thought-mesh.apk` from the releases) that opens your server or runs the whole server on the phone; ❌ iOS app |
 | Share into notes from other apps | ✅ | ✅ Android: share text or a link → a new note, or a paragraph in today's note; launcher shortcuts for Today and New note |
-| Offline on the phone | ✅ local vault | ⚠️ Android "Run on this phone": a native app over a vault on the phone (the same markdown files), two-way Dropbox sync and zip export/import; no version history there (no git on a phone) |
+| Offline on the phone | ✅ local vault | ⚠️ Android full-stack mode: the vault lives on the phone and syncs with Dropbox; no version history there (no git on a phone) |
 | End-to-end encrypted sync | ✅ with Obsidian Sync | n/a — data never leaves your network unless you enable Dropbox sync |
 | Version history | 💰 Sync history; File Recovery core plugin | ✅ built in: the vault is a git repository the server commits a couple of minutes after you stop writing and around every sync. A note shows its own earlier versions and can be put back to one; the whole vault can be rolled back — itself recorded as a new version, so that is undoable too. Needs `git` installed |
 | Roll back a mistake | ⚠️ File Recovery snapshots, per file | ✅ per note or the whole vault, from any recorded version, with `git log` in the vault as the escape hatch |

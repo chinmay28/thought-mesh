@@ -15,8 +15,9 @@
     <string name="setup_finding">Looking…</string>
     <string name="setup_found_item">%1$s — %2$s</string>
     <string name="setup_found_none">No Thought Mesh server answered. Type its address instead (servers older than this app do not answer).</string>
-    <string name="setup_phone_title">Run on this phone</string>
-    <string name="setup_phone_body">Thought Mesh runs here, as an app of its own: the vault is a folder of plain markdown files in this app\'s private storage, the same files a server keeps. Dropbox sync on the Sync page shares it with your other devices; a zip export moves it anywhere.</string>
+    <string name="setup_phone_title">Keep the notes on this phone</string>
+    <string name="setup_phone_body">The whole of Thought Mesh runs here, with the vault in this app\'s private storage. Version history is off on a phone (it needs git); use Dropbox sync on the Sync page to back the vault up and share it with your other devices.</string>
+    <string name="setup_phone_unavailable">This build of the app, or this phone\'s processor, has no Thought Mesh server in it. Connect to a server instead.</string>
     <string name="setup_continue">Continue</string>
     <string name="setup_version">Version %1$s</string>
 
@@ -26,8 +27,9 @@
     <string name="dev_handle" translatable="false">github.com/chinmay28</string>
 
     <!-- Main screen -->
-    <string name="mode_server">Server · %1$s</string>
-    <string name="use_phone">Use this phone instead</string>
+    <string name="starting_server">Starting Thought Mesh on this phone…</string>
+    <string name="restarting_server">Thought Mesh stopped. Starting it again…</string>
+    <string name="server_failed">Thought Mesh on this phone would not start.</string>
     <string name="connecting">Connecting to %1$s…</string>
     <string name="cannot_reach">Cannot reach %1$s</string>
     <string name="bad_certificate">%1$s has a certificate this phone does not trust. Install its CA in Android\'s settings, or connect over http on your own network.</string>
@@ -51,29 +53,53 @@
     <string name="capture_failed">Not saved: %1$s</string>
 
     <!-- Files -->
-    <string name="channel_downloads">Downloads</string>
     <string name="saved_to_downloads">Saved %1$s to Downloads</string>
     <string name="save_failed">Could not save %1$s: %2$s</string>
     <string name="downloading">Downloading %1$s</string>
     <string name="no_app_for_link">No app on this phone opens that link.</string>
     <string name="share_with">Share</string>
 
+    <!-- Notifications -->
+    <string name="channel_server">Thought Mesh on this phone</string>
+    <string name="channel_downloads">Downloads</string>
+    <string name="notify_server_running">Thought Mesh is running on this phone</string>
+    <string name="notify_server_local">Only this phone can reach it.</string>
+    <string name="notify_server_shared">Browsers on this network can open http://%1$s:%2$d</string>
+    <string name="notify_stop">Stop</string>
 
     <!-- Settings -->
-    <string name="pref_cat_mode">Where your notes are</string>
-    <string name="pref_mode_switch">Run on this phone</string>
-    <string name="pref_mode_summary_phone">The notes are this phone\'s own: a vault of markdown files in the app\'s storage. Turn off to open a Thought Mesh server instead — the phone\'s vault stays as it is.</string>
-    <string name="pref_mode_summary_remote">The notes are on a Thought Mesh server, and this phone opens it. Turn on to use the phone\'s own vault — the server address is kept.</string>
+    <string name="pref_cat_mode">How the app reaches Thought Mesh</string>
+    <string name="pref_mode_switch">Run Thought Mesh on this phone</string>
+    <string name="pref_mode_summary_phone">Full stack: the server and its vault are on this phone. Turn off to open a Thought Mesh that runs on another machine.</string>
+    <string name="pref_mode_summary_remote">Thin client: Thought Mesh runs on another machine and this phone opens it. Turn on to run it here.</string>
     <string name="pref_cat_remote">Server on another machine</string>
     <string name="pref_address">Server address</string>
     <string name="pref_find">Find servers on this network</string>
     <string name="pref_find_summary">Lists the Thought Mesh servers that answer on this Wi-Fi.</string>
+    <string name="pref_cat_phone">Thought Mesh on this phone</string>
+    <string name="pref_port">Port</string>
+    <string name="pref_share">Serve other devices on this network</string>
+    <string name="pref_share_summary_off">Only this phone can reach the notes.</string>
+    <string name="pref_share_summary_on">Browsers on this network can read and write the notes, and other Thought Mesh apps can find this phone. Thought Mesh has no password and the connection is not encrypted: use it on a network you trust.</string>
+    <string name="pref_keep">Keep running when the app is closed</string>
+    <string name="pref_keep_summary">Other devices can still reach it and a scheduled Dropbox sync still runs. Shows a notification while it runs.</string>
+    <string name="pref_name">Name on the network</string>
+    <string name="pref_name_summary">What other Thought Mesh apps list this phone as: %1$s</string>
+    <string name="pref_status">Server</string>
+    <string name="pref_restart">Restart the server</string>
+    <string name="pref_log">Server log</string>
+    <string name="pref_log_summary">What Thought Mesh on this phone has said lately.</string>
+    <string name="pref_stop">Stop the server now</string>
     <string name="pref_cat_about">About</string>
     <string name="pref_version">Version</string>
-    <string name="pref_data">Where the phone\'s notes are kept</string>
-    <string name="pref_data_summary">In this app\'s private storage: the vault as a folder of plain markdown files, with the Dropbox settings beside it, never in it. Uninstalling the app deletes them — sync them with Dropbox, or export a zip, to keep a copy elsewhere.</string>
-    <string name="pref_not_yet_summary">What the server\'s web client does that the phone app does not.</string>
-    <string name="not_yet_title">Not in the phone app yet</string>
-    <string name="not_yet_body">• Version history: it is git, and a phone has none. Dropbox sync takes a zip backup before it changes anything, and those are listed on the Sync page.\n• Sync on a schedule while the app is closed: a scheduled sync runs when the app is opened and is due.\n• Signing in to Dropbox by redirect: the phone uses the paste-a-code sign-in.\n• “Add backlinks” mode (select words to link them), copying a note as code, and attachments (they sync and export, but only markdown is shown).\n\nConnect to a server for all of these: the phone\'s vault is kept as it is.</string>
+    <string name="pref_data">Where the notes are kept</string>
+    <string name="pref_data_summary">In this app\'s private storage: the vault as plain markdown files, with the Dropbox settings beside it, never in it. Uninstalling the app deletes them. There is no version history on a phone — set up Dropbox sync on the Sync page to keep a copy elsewhere and share the vault with your other devices.</string>
     <string name="pref_developer">Developer</string>
+
+    <string name="status_stopped">Stopped</string>
+    <string name="status_starting">Starting…</string>
+    <string name="status_running">Running %1$s at %2$s</string>
+    <string name="status_restarting">Exited (status %1$d), restarting</string>
+    <string name="status_failed">Not running: exited with status %1$d. See the server log.</string>
+    <string name="status_unavailable">No Thought Mesh server in this build</string>
 </resources>

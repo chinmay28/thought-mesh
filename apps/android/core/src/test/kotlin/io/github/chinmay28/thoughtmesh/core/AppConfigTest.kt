@@ -2,10 +2,8 @@ package io.github.chinmay28.thoughtmesh.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class AppConfigTest {
     @Test
@@ -22,20 +20,23 @@ class AppConfigTest {
     }
 
     @Test
-    fun onThePhoneThereIsNoServerToOpenButTheAddressIsRemembered() {
-        val c = AppConfig(mode = AppMode.ON_PHONE, serverAddress = "pi.local")
-        assertTrue(c.origin().isFailure)
-        assertEquals("http://pi.local:8881", c.rememberedServer().toString())
-        assertNull(AppConfig(mode = AppMode.ON_PHONE).rememberedServer())
+    fun onPhoneOpensLoopback() {
+        assertEquals("http://127.0.0.1:8881", AppConfig(mode = AppMode.ON_PHONE).origin().getOrThrow().toString())
+        val c = AppConfig(mode = AppMode.ON_PHONE, localPort = 8200, serverAddress = "pi.local")
+        assertEquals("http://127.0.0.1:8200", c.origin().getOrThrow().toString())
+        assertTrue(c.copy(localPort = 80).origin().isFailure)
     }
 
-    // The settings and tokens live beside the vault, never in it — the
-    // server's rule, and the same paths the full-stack server used.
     @Test
-    fun phoneDataKeepsTheCloudSettingsOutsideTheVault() {
-        val d = PhoneData(File("/data/files/thoughtmesh"))
-        assertEquals("/data/files/thoughtmesh/vault", d.vault.path)
-        assertEquals("/data/files/thoughtmesh/thoughtmesh-cloud.json", d.cloudSettings.path)
-        assertFalse(d.cloudSettings.path.startsWith(d.vault.path + "/"))
+    fun serverChangedOnlyForWhatTheServerIsStartedWith() {
+        val phone = AppConfig(mode = AppMode.ON_PHONE)
+        assertFalse(phone.serverChanged(phone.copy(keepRunning = true)))
+        assertFalse(phone.serverChanged(phone.copy(serverAddress = "x")))
+        assertTrue(phone.serverChanged(phone.copy(localPort = 9000)))
+        assertTrue(phone.serverChanged(phone.copy(shareOnNetwork = true)))
+        assertTrue(phone.serverChanged(phone.copy(deviceName = "pocket")))
+        assertTrue(phone.serverChanged(phone.copy(mode = AppMode.REMOTE)))
+        val remote = AppConfig(mode = AppMode.REMOTE)
+        assertFalse(remote.serverChanged(remote.copy(localPort = 9000)))
     }
 }

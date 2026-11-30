@@ -136,8 +136,7 @@
 
   window.thoughtmeshApp = Object.freeze({
     platform: 'android',
-    // "remote": Thought Mesh is on another machine (the only mode with a page;
-    // "on_phone" was the old full-stack mode).
+    // "remote": Thought Mesh is on another machine; "on_phone": it is this phone.
     mode: "__THOUGHTMESH_MODE__",
     openSettings: function () { return call({ t: 'settings' }) },
   })

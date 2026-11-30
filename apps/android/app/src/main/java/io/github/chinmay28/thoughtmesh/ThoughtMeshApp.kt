@@ -8,15 +8,17 @@ class ThoughtMeshApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val nm = getSystemService(NotificationManager::class.java)
-        // The server's channel is gone with the server; drop it from old installs.
-        nm.deleteNotificationChannel("server")
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_SERVER, getString(R.string.channel_server), NotificationManager.IMPORTANCE_LOW)
+                .apply { setShowBadge(false) },
+        )
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_DOWNLOADS, getString(R.string.channel_downloads), NotificationManager.IMPORTANCE_LOW),
         )
-        Modes.publishShortcut(this)
     }
 
     companion object {
+        const val CHANNEL_SERVER = "server"
         const val CHANNEL_DOWNLOADS = "downloads"
     }
 }

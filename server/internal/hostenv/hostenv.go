@@ -1,11 +1,10 @@
 // Package hostenv fits the process to a host whose userland is not the one
 // the standard library expects of Linux.
 //
-// Android is the host it is for: the thoughtmesh server run on a phone, as a
-// static Go binary in an app's sandbox. (The Thought Mesh app did that in its
-// old "full stack" mode; its phone mode is native now and runs no server, but
-// the settings stay, documented and inert unset, for anyone who runs the
-// binary there.) Two things a Linux distribution provides are missing there:
+// Android is the host it is for. The Thought Mesh phone app can run the
+// thoughtmesh server on the phone itself (apps/android, "full stack"), as a
+// static Go binary in the app's sandbox, and two things a Linux distribution
+// provides are missing there:
 //
 //   - /etc/resolv.conf. Without it Go's resolver asks 127.0.0.1:53, where
 //     nothing answers, and Dropbox sync cannot find api.dropboxapi.com. The

@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NavigationPolicyTest {
-    private val app = Origin("http", "127.0.0.1", 8881)
+    private val app = Origin.loopback(8881)
 
     private fun check(url: String, want: Navigation) = assertEquals(url, want, NavigationPolicy.decide(app, url))
 
