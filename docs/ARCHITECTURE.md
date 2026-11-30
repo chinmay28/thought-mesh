@@ -37,10 +37,10 @@ thought-mesh/
 │       ├── history/            #   version history: the vault as a git repository
 │       ├── merge/              #   line-level diff3 for conflicts
 │       ├── discovery/          #   UDP answer to the Android app's network search
-│       ├── hostenv/            #   DNS + time zone on Android (inert elsewhere)
+│       ├── hostenv/            #   DNS + time zone for a server on Android (inert unset)
 │       └── version/            #   vYEAR.MONTH.<commit count>
 ├── apps/web/                   # the PWA client (Vite + React)
-├── apps/android/               # the Android app: thin client or full stack
+├── apps/android/               # the Android app: thin client, or native on the phone
 ├── scripts/                    #   version.mjs, quickstart.sh
 ├── deploy/                     #   reference systemd unit
 └── docs/                       #   this document, FEATURES.md
@@ -457,13 +457,19 @@ the notes went to Dropbox. So is a run the user annotated.
 
 ### The Android app
 
-`apps/android` is the web client in a web view, in front of either a server on
-another machine or the same `thoughtmesh` binary run on the phone
-(`GOOS=android GOARCH=arm64 CGO_ENABLED=0`, packaged as `libthoughtmesh.so`
-and supervised by a foreground service). Its design is in
-[`apps/android/README.md`](../apps/android/README.md), its guide in
-[`android.md`](./android.md). What the server gained for it is additive and
-inert unless used:
+`apps/android` has two modes: the web client in a web view, in front of a
+server on another machine; or **Run on this phone**, a native Kotlin/Compose
+Thought Mesh over a vault in the app's storage — the same on-disk format, so
+it moves by copying (the app exports and imports it as a zip in `vault.Zip`'s
+layout), and two-way Dropbox sync with the same engine. That mode is the one
+place the domain runs without this server: `apps/android/core` ports
+`internal/{vault,mesh,merge,cloud}` and the web client's markdown, editor and
+graph rules to Kotlin, with their tests ported case for case — a change to a
+ported rule here changes its port in the same commit. (Until v2026.11.21 the
+phone mode ran this binary on the phone instead; that is gone.) Its design is
+in [`apps/android/README.md`](../apps/android/README.md), its guide in
+[`android.md`](./android.md). What the server gained for the app is additive
+and inert unless used:
 
 - `--discovery-port` (`THOUGHTMESH_DISCOVERY_PORT`, default 8882; 0 turns it
   off) and `--name` (`THOUGHTMESH_NAME`): `internal/discovery` answers the
@@ -471,19 +477,18 @@ inert unless used:
   the version — only to private addresses, never on a loopback bind. It
   authorizes nothing, and gives away nothing a port scan wouldn't.
 - `THOUGHTMESH_DNS_FILE` / `THOUGHTMESH_DNS` / `THOUGHTMESH_TZ`
-  (`internal/hostenv`): a phone has no `/etc/resolv.conf` and Go starts there
-  in UTC, so the app names the network's DNS servers in a file it keeps
-  current and passes the phone's zone. Without them Dropbox sync could not
-  resolve a name.
+  (`internal/hostenv`): what a server run on a phone needs (no
+  `/etc/resolv.conf`, and Go starts there in UTC). The app no longer runs one,
+  but the variables stay as documented, inert settings.
 
-The phone keeps the server's rules: the vault is `--vault <app files>/vault`,
-the cloud settings `--cloud-settings` beside it, never in it. A phone has no
-`git`, so history is off there exactly as on any machine without it — the
-server degrades by itself (§7) and cloud sync keeps its pre-sync zip backups
-instead. The app adds a share target (text or a link → a new note, or a
-paragraph appended to today's note, via `POST`/`PUT /api/notes` with
-`base_mtime_ms`, so a concurrent edit is never overwritten) and launcher
-shortcuts to `/today` and the composer; no new endpoint was needed.
+The phone mode keeps the server's rules: the vault holds notes and nothing
+else, the Dropbox settings and sync state sit beside it in the server's own
+file format, and with no `git` there is no history — sync's pre-sync zip
+backups are the undo, as on any server without git. In both modes the app
+adds a share target (text or a link → a new note, or a paragraph appended to
+today's note — via `POST`/`PUT /api/notes` with `base_mtime_ms` on a server,
+or into the phone's vault by the same rules) and launcher shortcuts to
+`/today`, the composer and the mode switch; no new endpoint was needed.
 
 ## 9. Trust model
 
@@ -523,9 +528,11 @@ and the OAuth redirect flow requires it.
   "frontmatter is not content" — the folder picker, and the time helpers.
 - The Android app's decisions live in `apps/android/core`, plain Kotlin with
   JUnit tests, several of which read the other side's source to stay honest:
-  the server's flags and variables (`ServerLaunchTest`), the discovery
-  constants, the web composer's note-naming cases (`NoteNameTest`) and the
-  developer badge's keyframes. `cmd/thoughtmesh-icons` fails when a committed
+  the discovery constants, the web composer's note-naming cases
+  (`NoteNameTest`) and the developer badge's keyframes. The phone mode's
+  domain (`core/mesh`, `core/sync`) carries ports of `vault_test.go`,
+  `mesh_test.go`, `folders_test.go`, `merge_test.go`, `sync_test.go`,
+  `dropbox_test.go`, `markdown.test.tsx` and `graph.test.ts`. `cmd/thoughtmesh-icons` fails when a committed
   Android icon drifts from `icon.svg`.
 - Golden rule inherited from the versioning scheme: never assert the literal
   version string; its *shape* is pinned by `internal/version/version_test.go`.

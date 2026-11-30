@@ -15,8 +15,9 @@ writes the same notes.
   markdown files are the single source of truth — there is no database.**
 - `apps/web` (`@thoughtmesh/web`) — a mobile-friendly, installable **PWA**
   (Vite + React) that talks to the server over HTTP and behaves like an app.
-- `apps/android` — the **Android app**: the web client in a web view, over a
-  server elsewhere or the same server binary run on the phone. See "The
+- `apps/android` — the **Android app**: the web client in a web view over a
+  server elsewhere, or — "Run on this phone" — a native Kotlin/Compose app
+  over a vault of the same markdown files in the app's storage. See "The
   Android app" below.
 
 There is **no auth** by design: the server runs on a trusted network
@@ -66,7 +67,8 @@ The `serve` subcommand (also the default with no args) takes `--host`, `--port`,
 `THOUGHTMESH_DROPBOX_CLIENT_ID`, `THOUGHTMESH_HISTORY`,
 `THOUGHTMESH_DISCOVERY_PORT`, `THOUGHTMESH_NAME`, …), which overrides the
 built-in default. `THOUGHTMESH_DNS_FILE`/`THOUGHTMESH_DNS`/`THOUGHTMESH_TZ`
-(`internal/hostenv`) exist for the Android app and are inert unset.
+(`internal/hostenv`) were for the Android app's old full-stack mode and are
+inert unset.
 `thoughtmesh version`/`--version` prints the version.
 
 In production the Go binary serves the built `apps/web/dist` (embedded at build
@@ -88,7 +90,11 @@ browser PWA (apps/web)  ──HTTP/REST──>  Go server (server/)  ──>  fo
 
 The client holds **no business logic** — it's a typed HTTP client
 (`apps/web/src/api/client.ts`); link resolution, backlinks, rename rewriting,
-search and the graph are all computed server-side.
+search and the graph are all computed server-side. **The one exception** is
+the Android app's "Run on this phone" mode, which has no server: its domain
+is a Kotlin port in `apps/android/core` (`mesh/*`, `sync/*`), held to the
+server's answers by the server's own test cases ported as JUnit tests — see
+"The Android app".
 
 ### The files ARE the data
 
@@ -320,9 +326,9 @@ bump: the line moves by itself with the first commit of a new month, and it is
 shipped as. The month is never zero-padded; that keeps the tag valid semver.
 `scripts/version.mjs` is the one place it is assembled: `--patch`, `--date`
 and `--ldflags` (the `-X …version.Patch=… -X …version.Date=…` flags every Go
-build stamps: `build:server`, `quickstart.sh`, the release workflow, the
-Android app's Gradle build), Vite's `define` inlines the string into the
-bundle (`apps/web/build-version.ts`), and the release passes it to Gradle as
+build stamps: `build:server`, `quickstart.sh`, the release workflow), Vite's
+`define` inlines the string into the bundle (`apps/web/build-version.ts`),
+and the release passes it to Gradle as
 `-PappVersionName/-PappVersionCode` for the APK. An unstamped `go build`
 reports the build clock's month and patch `0`. **Don't assert the literal
 version string in a test** (the shape is pinned by
@@ -347,34 +353,48 @@ the two.
 
 ### The Android app (`apps/android`)
 
-The web client in a web view, in front of a server elsewhere (thin client) or
-the same `thoughtmesh` binary on the phone (full stack: `GOOS=android
-GOARCH=arm64 CGO_ENABLED=0`, built by Gradle before `preBuild` with the web
-client embedded, packaged as `lib/arm64-v8a/libthoughtmesh.so`). Design in
+Two modes, chosen on SAND Vault's two-card first screen and switched with one
+tap: **Connect to a server** — the web client in a web view, in front of a
+server elsewhere (thin client) — and **Run on this phone** — a native
+Kotlin/Compose Thought Mesh over a vault in the app's private storage. No
+server runs on the phone (the old full-stack mode, `libthoughtmesh.so`, is
+gone) and the APK builds without Go or Node. Design in
 `apps/android/README.md`, user guide `docs/android.md`. Rules:
 
 - **Decisions live in `:core`** (plain Kotlin, JVM-tested, no Android
-  imports); `:app` is platform glue. `./gradlew --no-daemon --max-workers=2
-  -PcoreOnly :core:test` needs no SDK; the full build
-  (`:core:test :app:lintDebug :app:assembleRelease`) needs Go, Node
-  (`npm ci` first), JDK 17+ and the Android SDK.
-- **The server stays the same binary everywhere.** What the phone needs —
-  `--discovery-port`, `--name` (`internal/discovery`), and
-  `THOUGHTMESH_DNS_FILE`/`THOUGHTMESH_DNS`/`THOUGHTMESH_TZ`
-  (`internal/hostenv`) — is additive and inert unset (discovery answers by
-  default, never on a loopback bind). `core/ServerLaunch.kt` must only pass
-  flags `cmd/thoughtmesh` declares; a test checks, and the discovery constants
-  are checked against the Go source the same way.
-- **The vault rules hold on the phone.** `--vault` and `--cloud-settings` are
-  separate paths, the settings beside the vault, never in it. There is no
-  `git` on a phone, so history is off there by the server's own degradation
-  (`Available()` false) — don't ship git or work around it; Dropbox sync is
-  how a phone vault is backed up and shared.
-- **The share target writes through the API**, like the web client
-  (`core/Capture`): a new note is named by the composer's rules
+  imports); `:app` is platform glue, and `app/phone/*` only draws.
+  `./gradlew --no-daemon --max-workers=2 -PcoreOnly :core:test` needs no SDK;
+  the full build (`:core:test :app:lintDebug :app:assembleRelease`) needs JDK
+  17+ and the Android SDK.
+- **The phone's domain is a port, kept in step by tests.** `core/mesh/*` and
+  `core/sync/*` are ported from `server/internal/{vault,mesh,merge,api,cloud}`
+  and `apps/web/src/lib/{markdown.tsx,graph.ts,time.ts}` +
+  `components/Editor.tsx`, with those files' tests ported case for case (the
+  table in `apps/android/README.md`). **Change a ported rule on the server or
+  the web — path validation, wikilink parsing or resolution, rename
+  rewriting, folder semantics, search, merge, the sync plan, the markdown
+  rules — and change its Kotlin port and ported test in the same commit.**
+- **The files ARE the data on the phone too.** The vault is the server's
+  on-disk format and nothing else, so it moves by copying; the Sync page
+  exports and imports it as a zip in `vault.Zip`'s layout. The Dropbox
+  settings, sync state, base cache and pre-sync backups are the server's own
+  files (same JSON), BESIDE the vault (`core/PhoneData`), never in it.
+- **Conflicts offer three ways out on the phone too** — an editor save
+  against a file that changed (keep mine / load theirs / merge) and a sync
+  conflict (keep mine / take theirs / merge), never a silent pick. No git on
+  a phone, so no history: the pre-sync zip is the undo. Don't ship git.
+- **Switching modes moves no data.** `core/ModeSwitch` decides every switch
+  (top bar, the strip above the web view, the launcher shortcut, Settings);
+  to a server with no address it asks for one without saving the mode.
+- **The server stays the same binary everywhere.** What the app used —
+  `--discovery-port`, `--name` (`internal/discovery`, which the thin client's
+  "Find on this network" still asks) and `internal/hostenv` — is additive and
+  inert unset. The discovery constants are checked against the Go source.
+- **The share target** writes through a server's API (`core/Capture`) or into
+  the phone's vault (`core/mesh/Notes`), by the composer's naming rules
   (`core/NoteName` mirrors `apps/web/src/lib/noteName.ts`; `NoteNameTest`
-  holds its cases — change both together), and today's note is appended with
-  `base_mtime_ms` so a concurrent edit is re-read, never overwritten.
+  holds its cases — change both together), and appends to today's note with
+  a base mtime so a concurrent edit is re-read, never overwritten.
 - Web hooks for the app feature-detect `window.thoughtmeshApp`
   (`apps/web/src/lib/nativeApp.ts`) and change nothing in a browser.
 - Icons come from `apps/web/public/icon.svg` via `npm run icons`
@@ -394,7 +414,9 @@ client embedded, packaged as `lib/arm64-v8a/libthoughtmesh.so`). Design in
 
 ## Conventions to preserve
 
-- The Go server owns all HTTP; no business logic in `apps/web`.
+- The Go server owns all HTTP; no business logic in `apps/web`. (The Android
+  app's phone mode is the one place the domain runs without the server —
+  see "The Android app".)
 - `CGO_ENABLED=0` must keep working — don't introduce cgo dependencies; the
   single-static-binary deploy depends on it.
 - The web workspace stays ESM-only (`"type": "module"`), strict mode with

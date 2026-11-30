@@ -18,6 +18,36 @@ version; rename it to the version when cutting the release. Keep the format:
 - bullet points
 ```
 
+## Unreleased
+
+- **Run on this phone, natively.** The Android app's phone mode is now a
+  native Thought Mesh (Kotlin, Jetpack Compose) instead of the server running
+  on the phone behind a web view: Notes with the composer, folder filter and
+  search; a note with wikilinks (solid, or dashed to create), backlinks and
+  its folder; the editor with its toolbar, `[[` autocomplete and autosave;
+  Folders (rename and remove, links follow); the Graph; Today; and Sync. The
+  vault is the same folder of markdown files in the same place, so notes kept
+  on the phone before are still there.
+- **Dropbox sync on the phone** is the server's two-way sync, ported: the
+  same three-way plan, conditional uploads, conflicts settled by keep mine /
+  take theirs / merge, and a zip backup before anything on the phone is
+  replaced. The settings and sync state are the server's own files, so an
+  existing connection carries over. Connect with the paste-a-code sign-in.
+- **The vault as a zip.** Export the phone's vault in the server's archive
+  layout (unzip it into a server's vault folder), or import one — an export, a
+  server's backup, a zipped Obsidian vault — with what it replaces backed up
+  first.
+- **Switching is one tap.** "On this phone" / "Server · address" is always on
+  screen, with the switch beside it; a launcher shortcut says **Switch to
+  server** or **Switch to phone**. Each mode keeps its own state; switching
+  moves nothing.
+- The domain the phone runs is in `apps/android/core`, ported from the server
+  and the web client with their tests ported case for case.
+- Removed from the APK: the server binary (`libthoughtmesh.so`), its
+  foreground service and notification, the DNS watcher, and the build's
+  dependency on Go and Node. Not on the phone yet: version history (no git),
+  background sync while the app is closed, and attachments shown in notes.
+
 ## v2026.11.21 — Thought Mesh for Android
 
 **Downloads:** [`thought-mesh.apk`](https://github.com/chinmay28/thought-mesh/releases/latest/download/thought-mesh.apk)

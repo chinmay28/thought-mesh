@@ -17,10 +17,12 @@ app so every device shares one vault:
   app on a phone — no app store, no native build. Editing, autocomplete for
   `[[links]]`, search, and the graph all work one-handed.
 - **An Android app.** [`thought-mesh.apk`](https://github.com/chinmay28/thought-mesh/releases/latest/download/thought-mesh.apk)
-  opens your server, or runs the whole of Thought Mesh on the phone with the
-  vault in its private storage (synced with Dropbox; no version history there,
-  since a phone has no git). Share text or a link from any app to make a note
-  or add it to today's; long-press the icon for Today and New note. See
+  opens your server, or runs Thought Mesh natively on the phone with the vault
+  — the same markdown files — in its private storage (two-way Dropbox sync,
+  zip export and import; no version history there, since a phone has no git).
+  Switching between the two is one tap. Share text or a link from any app to
+  make a note or add it to today's; long-press the icon for Today and New
+  note. See
   [`docs/android.md`](./docs/android.md).
 - **Daily notes.** The Today tab opens (or creates) `journal/YYYY-MM-DD.md`.
 - **Folders are categories.** A note's folder is its category — one per note,
@@ -73,7 +75,7 @@ thought-mesh/
 │   └── internal/             #   vault (file store), mesh (link index), cloud (Dropbox sync), HTTP layer
 ├── apps/
 │   ├── web/                  # @thoughtmesh/web — installable PWA client (Vite + React)
-│   └── android/              # the Android app: thin client, or the server on the phone
+│   └── android/              # the Android app: thin client, or native on the phone
 ├── scripts/                  # version.mjs (the one version assembler), quickstart.sh (install / uninstall)
 └── deploy/                   # reference systemd unit
 ```
@@ -134,7 +136,7 @@ npm run typecheck    # tsc --noEmit + `go vet`
 npm run icons        # regenerate the Android icons from apps/web/public/icon.svg
 ```
 
-The Android app (JDK 17+, the Android SDK, Go and Node; `npm ci` first):
+The Android app (JDK 17+ and the Android SDK):
 
 ```bash
 cd apps/android && ./gradlew --no-daemon :core:test :app:lintDebug :app:assembleRelease
