@@ -103,8 +103,17 @@ declares and every variable one `hostenv` reads.
   today's note is created as `/today` creates it, and a 409 on the save reads
   it again rather than overwriting an edit made meanwhile. On the phone's own
   server, the server is started first. The note then opens in the app.
+- **One tap between the modes** (`core/OneTapSwitch`, `ModeShortcut`). A
+  one-line strip above the web view names the current mode — *On this phone*
+  or the server's host — with **Switch**; a dynamic launcher shortcut
+  ("Switch to this phone" / "Switch to *host*", `ACTION_SWITCH` carrying the
+  target mode, so a stale pinned copy is a no-op) does the same. A switch
+  saves only the mode and goes through the path Settings takes (server on the
+  phone started or stopped, page reopened); with no address remembered it
+  opens the setup screen for the address only, saving nothing until it
+  succeeds. `OneTapSwitchTest` covers every state.
 - **Launcher shortcuts**: Today (`/today`), New note (`/?new=1`, the composer
-  the web's "+" opens) and Settings. `MainActivity.EXTRA_PATH` takes a path,
+  the web's "+" opens) and Settings, plus the dynamic switch above. `MainActivity.EXTRA_PATH` takes a path,
   never an address: `core/AppLinks.safe` keeps it to one on the configured
   origin.
 - **Find on this network** (`LanDiscovery`, `core/DiscoveryProtocol`, the Go
@@ -163,14 +172,14 @@ badge PNGs are copies of `apps/web/public/dev-badge*.png`.
 ```
 apps/android/
 ├── core/   plain Kotlin, JVM-tested, no Android:
-│           Origin, NavigationPolicy, AppConfig, ModeSwitch, ServerLaunch
+│           Origin, NavigationPolicy, AppConfig, ModeSwitch (+ OneTapSwitch), ServerLaunch
 │           (+ DnsList, MachineName), ServerSupervisor (+ RestartPolicy,
 │           StaleServers), Health, AppLinks, Capture (+ SharedText, Journal),
 │           NoteName, Bridge, Transfers, FileNames, AcceptTypes,
 │           DiscoveryProtocol, DevFlash
 └── app/    the Android shell: MainActivity, PageBridge + assets/thoughtmesh-bridge.js,
             ServerService + LocalServer + DnsWatcher, ShareActivity, Downloads,
-            Sharing, SaveToDownloadsActivity, SetupActivity, SettingsActivity,
+            Sharing, SaveToDownloadsActivity, SetupActivity, SettingsActivity, ModeShortcut,
             LanDiscovery, DevBadge, ConfigStore
 ```
 

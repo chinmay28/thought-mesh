@@ -48,8 +48,17 @@ the graph, Today, Sync. On top of that:
   created if it isn't there yet). The note opens in the app afterwards. If
   someone else edits today's note at the same moment, their edit is kept and
   yours goes after it.
+- **Switch in one tap.** The thin strip above the page says which Thought
+  Mesh you are looking at — *On this phone* or the server's name — and
+  **Switch** goes to the other one. Nothing is moved or deleted: the server's
+  address and the phone's vault both stay where they are, and the server on
+  the phone starts or stops as it does from Settings. With no server address
+  remembered yet, Switch asks for one (Back leaves you on the phone). On a
+  phone that cannot run Thought Mesh there is nothing to switch to, so the
+  strip shows only the server.
 - **Shortcuts.** Long-press the app icon for **Today**, **New note** (the
-  composer, with the keyboard up) and **Settings**.
+  composer, with the keyboard up), **Settings**, and **Switch to this phone**
+  or **Switch to *server*** — whichever mode you are not in.
 - **App settings** is the ⚙ in the page's header, inside the app only.
 - Links to other sites open in your browser — Dropbox's sign-in included.
 
