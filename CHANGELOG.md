@@ -18,7 +18,7 @@ version; rename it to the version when cutting the release. Keep the format:
 - bullet points
 ```
 
-## v2026.11.22 — one-tap switching on Android
+## v2026.12.23 — one-tap switching on Android
 
 - **Android: switch between a server and the phone in one tap.** A thin strip
   above the page shows which Thought Mesh you are on, with **Switch** to the
