@@ -18,6 +18,31 @@ version; rename it to the version when cutting the release. Keep the format:
 - bullet points
 ```
 
+## Unreleased
+
+- **Sync one Thought Mesh with another.** On the Sync page of either one, type
+  the other's address (`pi.local`, `192.168.1.5:8881`) and the two vaults are
+  kept the same from then on — notes, folders and attachments, checked every
+  half minute. The other one needs nothing set. Each keeps working by itself
+  while the other is off or out of reach, and they catch up when it is back:
+  edits, new notes, renames and deletions all cross, in both directions.
+- **A note changed on both while they were apart is asked about, on both.**
+  Neither version is overwritten. The Sync page of either one lists it with
+  the same three ways out as everywhere else — keep mine, use theirs, merge —
+  and every other page shows a prompt until it is settled. An answer given on
+  one settles it on both, also when the other is off at the time.
+- Works in the browser, the installed PWA and the Android app alike (it is the
+  server's doing; the page only shows it). A phone running its own Thought
+  Mesh can pair with a server without being shared on the network, because
+  only the one that was given the address ever opens a connection.
+- Before a sync changes anything in a vault, that vault's history gets a
+  commit (or, where there is no git — a phone — a zip beside the settings, at
+  most one an hour), on whichever side is about to change.
+- New `--peer-settings` flag / `THOUGHTMESH_PEER_SETTINGS`: where this is
+  kept. The default is beside the cloud settings, outside the vault.
+- Dropbox sync is unchanged and independent of this; the two share an engine
+  (`cloud.Engine`) and nothing else.
+
 ## v2026.12.23 — one-tap switching on Android
 
 - **Android: switch between a server and the phone in one tap.** A thin strip

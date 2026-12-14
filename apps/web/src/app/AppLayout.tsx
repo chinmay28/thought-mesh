@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { isConnected, subscribeConnected } from '../api/client.ts';
 import { AppSettingsButton } from '../components/AppSettingsButton.tsx';
+import { PeerConflictPrompt } from '../components/PeerSync.tsx';
 import { APP_VERSION } from '../version.ts';
 
 /** Primary destinations, shown in the desktop header and the mobile tab bar. */
@@ -104,6 +105,10 @@ export function AppLayout() {
           connection is restored.
         </div>
       )}
+
+      {/* A note changed here and on another Thought Mesh is waiting to be
+          asked about; say so wherever the app is opened. */}
+      <PeerConflictPrompt />
 
       <main className="app__main">
         <Outlet />

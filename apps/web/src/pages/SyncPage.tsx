@@ -16,7 +16,6 @@ import {
   updateCloudSync,
   type CloudBackup,
   type CloudConflict,
-  type CloudConflictDetail,
   type CloudConnectStart,
   type CloudFolder,
   type CloudProviderInfo,
@@ -34,7 +33,19 @@ import {
   type HistoryCommit,
   type HistoryState,
 } from '../api/history.ts';
+import { PeerSync } from '../components/PeerSync.tsx';
+import { ConflictSection, type ConflictSource } from '../components/SyncConflicts.tsx';
+import { describeSummary } from '../lib/syncSummary.ts';
 import { formatDateTime } from '../lib/time.ts';
+
+/** How a conflict with the Dropbox folder is worded, and where its other
+ * version is read from. */
+const CLOUD_CONFLICTS: ConflictSource<CloudConflict> = {
+  keyOf: (conflict) => conflict.path,
+  there: () => 'in the cloud',
+  theirs: () => 'the cloud’s',
+  load: (conflict) => getCloudConflict(conflict.path),
+};
 
 /** One step of the folder picker's trail, so "up" is just a pop. */
 interface Crumb {
@@ -295,6 +306,7 @@ export function SyncPage() {
     return (
       <div className="page page--narrow">
         <h1 className="page-title">Sync</h1>
+        <PeerSync />
         <p className="muted">This server was built without cloud sync.</p>
       </div>
     );
@@ -315,6 +327,12 @@ export function SyncPage() {
   return (
     <div className="page page--narrow">
       <h1 className="page-title">Sync</h1>
+
+      {/* Another Thought Mesh first: it is the sync that asks nothing of a
+          third party, and its conflicts are the ones a second device makes. */}
+      <PeerSync onChanged={() => void loadHistory()} />
+
+      <h2 className="section-title">With Dropbox</h2>
       <p className="muted">
         Keep your vault and a folder in your Dropbox in step. The folder holds
         the same notes in the same folders under the same names — plain markdown
@@ -476,10 +494,21 @@ export function SyncPage() {
           {state.conflicts.length > 0 && (
             <ConflictSection
               conflicts={state.conflicts}
-              openPath={openConflict}
-              busy={busy}
+              source={CLOUD_CONFLICTS}
+              intro={
+                <>
+                  These changed here <em>and</em> in the cloud since they last
+                  agreed. Nothing has been overwritten — both versions are
+                  exactly where they were, and syncing skips them until you
+                  choose.
+                </>
+              }
+              openKey={openConflict}
+              busy={busy !== null}
               onOpen={setOpenConflict}
-              onResolve={(path, resolution, content) => void resolve(path, resolution, content)}
+              onResolve={(conflict, resolution, content) =>
+                void resolve(conflict.path, resolution, content)
+              }
               onError={setError}
             />
           )}
@@ -958,33 +987,6 @@ function CloudStatus({ settings }: { settings: CloudSyncState['settings'] }) {
   );
 }
 
-/**
- * What a run did, in a sentence.
- *
- * "Everything was already in step" is the healthy outcome on a schedule and
- * deserves saying plainly — a bare "0 uploaded, 0 downloaded" reads like a
- * failure, which is exactly what it isn't.
- */
-function describeSummary(summary: {
-  uploaded: number;
-  downloaded: number;
-  deleted_local: number;
-  deleted_remote: number;
-  conflicts: number;
-  failed: number;
-}): string {
-  const parts: string[] = [];
-  if (summary.uploaded > 0) parts.push(`${summary.uploaded} up`);
-  if (summary.downloaded > 0) parts.push(`${summary.downloaded} down`);
-  const deleted = summary.deleted_local + summary.deleted_remote;
-  if (deleted > 0) parts.push(`${deleted} deleted`);
-  if (summary.failed > 0) parts.push(`${summary.failed} failed`);
-  if (summary.conflicts > 0) {
-    parts.push(`${summary.conflicts} needing a decision`);
-  }
-  return parts.length === 0 ? 'everything was already in step' : parts.join(', ');
-}
-
 function describeRun(result: CloudSyncResult): string {
   const summary = describeSummary({ ...result, conflicts: result.conflicts.length });
   const backup =
@@ -1094,224 +1096,6 @@ function BackupPanel({
         current vault is taken first. Each one is a plain zip, so unzipping it by
         hand works too.
       </p>
-    </div>
-  );
-}
-
-/**
- * The notes both sides changed, waiting on a decision.
- *
- * Listed rather than modal: a conflict is not urgent enough to block the page,
- * and several at once is ordinary after a week away from one device. Opening
- * one loads both versions — that costs a download, so it happens on demand.
- */
-function ConflictSection({
-  conflicts,
-  openPath,
-  busy,
-  onOpen,
-  onResolve,
-  onError,
-}: {
-  conflicts: CloudConflict[];
-  openPath: string | null;
-  busy: string | null;
-  onOpen: (path: string | null) => void;
-  onResolve: (path: string, resolution: CloudResolution, content?: string) => void;
-  onError: (message: string) => void;
-}) {
-  return (
-    <section className="cloud__conflicts" aria-label="Sync conflicts">
-      <h2 className="section-title">
-        {conflicts.length} {conflicts.length === 1 ? 'note needs' : 'notes need'} a decision
-      </h2>
-      <p className="muted">
-        These changed here <em>and</em> in the cloud since they last agreed.
-        Nothing has been overwritten — both versions are exactly where they were,
-        and syncing skips them until you choose.
-      </p>
-      <ul className="cloud__conflict-list">
-        {conflicts.map((conflict) => (
-          <li key={conflict.path} className="cloud__conflict">
-            <div className="cloud__conflict-row">
-              <div className="cloud__conflict-meta">
-                <span className="cloud__conflict-path">{conflict.path}</span>
-                <span className="muted">{describeConflict(conflict)}</span>
-              </div>
-              <button
-                type="button"
-                className="btn btn--small"
-                disabled={busy !== null}
-                onClick={() => onOpen(openPath === conflict.path ? null : conflict.path)}
-              >
-                {openPath === conflict.path ? 'Close' : 'Compare'}
-              </button>
-            </div>
-            {openPath === conflict.path && (
-              <ConflictResolver
-                conflict={conflict}
-                busy={busy}
-                onResolve={onResolve}
-                onError={onError}
-              />
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-/** What kind of collision this is, in the fewest words that stay honest. */
-function describeConflict(conflict: CloudConflict): string {
-  if (conflict.local_missing === 1) return 'deleted here, edited in the cloud';
-  if (conflict.remote_missing === 1) return 'edited here, deleted in the cloud';
-  if (conflict.mergeable === 0) return 'changed on both sides — not text, so it can’t be merged';
-  return 'changed on both sides';
-}
-
-/**
- * One conflict, open: both versions side by side and the three ways out.
- *
- * The merge is computed by the server the moment this opens, and lands in an
- * editable box rather than being applied. Anything the merge could settle on
- * its own already is; what's left is marked, and the person who wrote both
- * halves is the only one who can say which stays.
- */
-function ConflictResolver({
-  conflict,
-  busy,
-  onResolve,
-  onError,
-}: {
-  conflict: CloudConflict;
-  busy: string | null;
-  onResolve: (path: string, resolution: CloudResolution, content?: string) => void;
-  onError: (message: string) => void;
-}) {
-  const [detail, setDetail] = useState<CloudConflictDetail | null>(null);
-  const [merged, setMerged] = useState('');
-  const [showMerge, setShowMerge] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    getCloudConflict(conflict.path).then(
-      (next) => {
-        if (cancelled) return;
-        setDetail(next);
-        setMerged(next.merged);
-      },
-      (err: unknown) => {
-        if (cancelled) return;
-        onError(err instanceof Error ? err.message : String(err));
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conflict.path]);
-
-  const working = busy === `resolve:${conflict.path}`;
-  const canMerge = conflict.mergeable === 1 && detail !== null && detail.mergeable === 1;
-
-  return (
-    <div className="cloud__panel cloud__resolver">
-      {detail === null ? (
-        <p className="muted">Loading both versions…</p>
-      ) : (
-        <>
-          {canMerge && (
-            <div className="cloud__versions">
-              <ConflictVersion title="Here (this server)" text={detail.local} />
-              <ConflictVersion title="In the cloud" text={detail.remote} />
-            </div>
-          )}
-
-          {canMerge && showMerge && (
-            <label className="field">
-              <span className="field__label">
-                Merged{' '}
-                {detail.merge_conflicts > 0 ? (
-                  <span className="muted">
-                    — {detail.merge_conflicts}{' '}
-                    {detail.merge_conflicts === 1 ? 'region' : 'regions'} both sides rewrote,
-                    marked below. Delete the half you don’t want.
-                  </span>
-                ) : (
-                  <span className="muted">— nothing collided; this is ready to save.</span>
-                )}
-              </span>
-              <textarea
-                className="field__input cloud__merge-text"
-                value={merged}
-                onChange={(e) => setMerged(e.target.value)}
-                rows={12}
-                spellCheck={false}
-              />
-              {detail.has_base === 0 && (
-                <span className="muted">
-                  The version these two grew apart from isn’t available, so the
-                  merge could only keep what they still have in common.
-                </span>
-              )}
-            </label>
-          )}
-
-          <div className="form__actions cloud__resolutions">
-            <button
-              type="button"
-              className="btn"
-              disabled={busy !== null}
-              onClick={() => onResolve(conflict.path, 'keep_local')}
-            >
-              {conflict.local_missing === 1 ? 'Keep it deleted' : 'Keep mine'}
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={busy !== null}
-              onClick={() => onResolve(conflict.path, 'keep_remote')}
-            >
-              {conflict.remote_missing === 1 ? 'Delete it here too' : 'Use the cloud’s'}
-            </button>
-            {canMerge &&
-              (showMerge ? (
-                <button
-                  type="button"
-                  className="btn btn--primary"
-                  disabled={busy !== null}
-                  onClick={() => onResolve(conflict.path, 'merge', merged)}
-                >
-                  {working ? 'Saving…' : 'Save merged version'}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="btn btn--primary"
-                  disabled={busy !== null}
-                  onClick={() => setShowMerge(true)}
-                >
-                  Merge them
-                </button>
-              ))}
-          </div>
-          <p className="muted">
-            Whichever you pick, both sides end up holding it — the note stops
-            being a conflict rather than becoming one again next run.
-          </p>
-        </>
-      )}
-    </div>
-  );
-}
-
-/** One version of a contested note, shown read-only for comparison. */
-function ConflictVersion({ title, text }: { title: string; text: string }) {
-  return (
-    <div className="cloud__version">
-      <h3 className="cloud__version-title">{title}</h3>
-      <pre className="cloud__version-text">{text === '' ? '(empty)' : text}</pre>
     </div>
   );
 }

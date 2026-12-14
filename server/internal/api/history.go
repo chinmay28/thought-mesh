@@ -233,11 +233,9 @@ func (s *server) rollbackHistory(w http.ResponseWriter, r *http.Request) {
 	// A rollback rewrites the vault wholesale, so the sync bookkeeping now
 	// describes files that are no longer there. Clearing it makes the next run
 	// work the difference out from scratch instead of trusting a stale base.
-	if s.cloud != nil {
-		if err := s.cloud.ForgetSyncState(); err != nil {
-			handleErr(w, err)
-			return
-		}
+	if err := s.forgetSyncStates(); err != nil {
+		handleErr(w, err)
+		return
 	}
 	s.writeHistory(w, r)
 }
@@ -251,4 +249,21 @@ func (s *server) writeHistory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, historyStatus{Available: 1, Commits: commits})
+}
+
+// forgetSyncStates clears what every sync has recorded about the vault and its
+// other side agreeing — Dropbox's and another Thought Mesh's alike. Called
+// whenever the vault is rewritten wholesale behind them.
+func (s *server) forgetSyncStates() error {
+	if s.cloud != nil {
+		if err := s.cloud.ForgetSyncState(); err != nil {
+			return err
+		}
+	}
+	if s.peer != nil {
+		if err := s.peer.ForgetSyncState(); err != nil {
+			return err
+		}
+	}
+	return nil
 }

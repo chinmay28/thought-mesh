@@ -197,12 +197,31 @@ func (st *StateStore) Update(nowISO string, fn func(*syncState)) (*syncState, er
 	if err != nil {
 		return nil, err
 	}
+	before := fingerprint(s)
 	fn(s)
 	s.ensure()
+	// A run that found everything in step has nothing new to record, and a
+	// sync that runs every half minute should not rewrite a file as often for
+	// the sake of a timestamp.
+	if _, err := os.Stat(st.Path); err == nil && before != "" && fingerprint(s) == before {
+		return s, nil
+	}
 	if err := st.save(s, nowISO); err != nil {
 		return nil, err
 	}
 	return s, nil
+}
+
+// fingerprint is the state's content without the time it was written, for
+// telling a change from a rewrite. "" when it cannot be taken.
+func fingerprint(s *syncState) string {
+	copied := *s
+	copied.UpdatedAt = ""
+	data, err := json.Marshal(copied)
+	if err != nil {
+		return ""
+	}
+	return string(data)
 }
 
 // Reset forgets everything known about a folder — used when the destination
@@ -223,87 +242,22 @@ func (st *StateStore) Reset(folderID, nowISO string) error {
 // maxBaseCacheBytes bounds what is worth keeping a base copy of. A merge is a
 // line-level operation on text; a 20 MB attachment can only ever be resolved by
 // picking a side, so caching it would buy nothing and cost the disk twice.
-const maxBaseCacheBytes = 1 << 20 // 1 MiB
+const maxBaseCacheBytes = MaxMergeBytes
 
-// basePath is where the blob with this content hash lives. Hashes are hex, so
-// the name needs no validation, and the two-character shard keeps the directory
-// listable on a large vault.
-func (st *StateStore) basePath(hash string) string {
-	if len(hash) < 4 {
-		return ""
-	}
-	return filepath.Join(st.BaseDir, hash[:2], hash)
-}
+func (st *StateStore) blobs() *BlobCache { return &BlobCache{Dir: st.BaseDir} }
 
 // PutBase remembers the content both sides agreed on, so a later conflict on
 // this path can be merged against it. Failures are silent: this is a cache, and
 // a sync that worked should not fail because a cache write did not.
-func (st *StateStore) PutBase(hash string, data []byte) {
-	if len(data) > maxBaseCacheBytes || hash == "" {
-		return
-	}
-	p := st.basePath(hash)
-	if p == "" {
-		return
-	}
-	if _, err := os.Stat(p); err == nil {
-		return // content-addressed: identical bytes are already there
-	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-		return
-	}
-	tmp := p + ".tmp~"
-	if os.WriteFile(tmp, data, 0o600) != nil {
-		return
-	}
-	if os.Rename(tmp, p) != nil {
-		os.Remove(tmp)
-	}
-}
+func (st *StateStore) PutBase(hash string, data []byte) { st.blobs().Put(hash, data) }
 
 // Base reads back a cached version by its hash.
-func (st *StateStore) Base(hash string) ([]byte, bool) {
-	p := st.basePath(hash)
-	if p == "" {
-		return nil, false
-	}
-	data, err := os.ReadFile(p)
-	if err != nil {
-		return nil, false
-	}
-	return data, true
-}
+func (st *StateStore) Base(hash string) ([]byte, bool) { return st.blobs().Get(hash) }
 
 // PruneBase drops cached versions nothing refers to any more. Called after a
 // sync settles, so the cache tracks the current base set rather than growing
 // with every edit ever made.
-func (st *StateStore) PruneBase(keep map[string]bool) {
-	shards, err := os.ReadDir(st.BaseDir)
-	if err != nil {
-		return
-	}
-	for _, shard := range shards {
-		if !shard.IsDir() {
-			continue
-		}
-		dir := filepath.Join(st.BaseDir, shard.Name())
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			continue
-		}
-		remaining := 0
-		for _, e := range entries {
-			if keep[e.Name()] {
-				remaining++
-				continue
-			}
-			os.Remove(filepath.Join(dir, e.Name()))
-		}
-		if remaining == 0 {
-			os.Remove(dir)
-		}
-	}
-}
+func (st *StateStore) PruneBase(keep map[string]bool) { st.blobs().Prune(keep) }
 
 // --- content hashing ----------------------------------------------------------
 

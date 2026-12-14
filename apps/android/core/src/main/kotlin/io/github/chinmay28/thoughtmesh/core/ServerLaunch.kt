@@ -48,6 +48,11 @@ data class ServerLaunch(
      * Dropbox settings, tokens and sync state: a file BESIDE the vault, never
      * inside it, so a token never rides along with the notes it syncs. The
      * server writes its sync state and pre-sync backups next to it.
+     *
+     * What the server keeps for syncing with another Thought Mesh
+     * (thoughtmesh-peer*.json and its caches) goes in this file's directory
+     * too, by the server's own default — which is why there is no flag for it
+     * here, and why this must stay outside [vault].
      */
     val cloudSettings: File get() = File(dataDir, "thoughtmesh-cloud.json")
 
