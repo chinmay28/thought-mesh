@@ -14,6 +14,8 @@
          working while the app is in the background and says so. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- The server-on-the-phone notification, and the one that says the app
+         moved to another server by itself (failover). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- allowBackup off: the vault is the person's own notes, kept elsewhere
@@ -59,6 +61,19 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <!-- "Connect to a server": the list of servers failover moves between,
+             and the record of when it did. -->
+        <activity
+            android:name=".ServersActivity"
+            android:exported="false"
+            android:theme="@style/Theme.ThoughtMesh.Settings"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".FailoverHistoryActivity"
+            android:exported="false"
+            android:theme="@style/Theme.ThoughtMesh.Settings" />
 
         <!-- "Save to Downloads" at the front of the share sheet. Exported
              because the share sheet launches it, but it copies only from the

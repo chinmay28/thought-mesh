@@ -5,9 +5,9 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OneTapSwitchTest {
-    private val phone = AppConfig(mode = AppMode.ON_PHONE, serverAddress = "http://pi.local:8881")
+    private val phone = AppConfig(mode = AppMode.ON_PHONE, servers = ServerList.of("http://pi.local:8881"))
     private val phoneNoAddress = AppConfig(mode = AppMode.ON_PHONE)
-    private val remote = AppConfig(mode = AppMode.REMOTE, serverAddress = "https://notes.example.com")
+    private val remote = AppConfig(mode = AppMode.REMOTE, servers = ServerList.of("https://notes.example.com"))
 
     @Test
     fun phoneToARememberedServerSwitches() {
@@ -19,7 +19,7 @@ class OneTapSwitchTest {
     @Test
     fun phoneWithNoAddressAsksForOneInsteadOfSaving() {
         assertEquals(SwitchAction.AskAddress, OneTapSwitch.toggle(phoneNoAddress, canRunHere = true))
-        assertEquals(SwitchAction.AskAddress, OneTapSwitch.toggle(phoneNoAddress.copy(serverAddress = "  "), canRunHere = true))
+        assertEquals(SwitchAction.AskAddress, OneTapSwitch.toggle(phoneNoAddress.copy(servers = ServerList.of("   ")), canRunHere = true))
     }
 
     @Test
@@ -38,7 +38,7 @@ class OneTapSwitchTest {
     @Test
     fun notSetUpGoesToTheFirstScreen() {
         assertEquals(SwitchAction.Setup, OneTapSwitch.toggle(AppConfig(), canRunHere = true))
-        assertEquals(SwitchAction.Setup, OneTapSwitch.to(AppMode.REMOTE, AppConfig(serverAddress = "pi.local"), canRunHere = true))
+        assertEquals(SwitchAction.Setup, OneTapSwitch.to(AppMode.REMOTE, AppConfig(servers = ServerList.of("pi.local")), canRunHere = true))
         assertNull(OneTapSwitch.current(AppConfig()))
         assertNull(OneTapSwitch.target(AppConfig(), canRunHere = true))
     }
@@ -70,5 +70,26 @@ class OneTapSwitchTest {
         assertEquals(full.copy(mode = AppMode.REMOTE), after)
         val back = OneTapSwitch.toggle(after, canRunHere = true) as SwitchAction.Switch
         assertEquals(full, after.copy(mode = back.to))
+    }
+
+    @Test
+    fun switchingKeepsTheWholeRememberedList() {
+        // Leaving for the phone and coming back: every server, their order,
+        // their names and the one in use are exactly as they were.
+        val list = ServerList.of("pi.local", "nas.local").edit(1, "nas.local", "NAS").getOrThrow().use(1)
+        val r = AppConfig(mode = AppMode.REMOTE, servers = list)
+        val toPhone = OneTapSwitch.toggle(r, canRunHere = true) as SwitchAction.Switch
+        val onPhone = r.copy(mode = toPhone.to)
+        assertEquals(list, onPhone.servers)
+        val back = OneTapSwitch.toggle(onPhone, canRunHere = true) as SwitchAction.Switch
+        assertEquals(r, onPhone.copy(mode = back.to))
+    }
+
+    @Test
+    fun theStripNamesTheServerInUseByItsName() {
+        val list = ServerList.of("pi.local", "nas.local").edit(1, "nas.local", "NAS").getOrThrow()
+        assertEquals(Place.Server("pi.local"), OneTapSwitch.current(AppConfig(mode = AppMode.REMOTE, servers = list)))
+        assertEquals(Place.Server("NAS"), OneTapSwitch.current(AppConfig(mode = AppMode.REMOTE, servers = list.use(1))))
+        assertEquals(Place.Server("NAS"), OneTapSwitch.target(AppConfig(mode = AppMode.ON_PHONE, servers = list.use(1)), canRunHere = true))
     }
 }

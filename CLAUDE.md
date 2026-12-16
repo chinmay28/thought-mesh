@@ -427,7 +427,22 @@ client embedded, packaged as `lib/arm64-v8a/libthoughtmesh.so`). Design in
 - **Switching modes is one tap and moves no data** (the strip above the page,
   the dynamic launcher shortcut). `core/OneTapSwitch` decides every switch;
   it changes only the saved mode, and the phone's vault and the remembered
-  server address are both kept.
+  server list (with the one in use) are both kept.
+- **Several servers, one in use; failover decided in `:core`.** "Connect to a
+  server" is an ordered list (`core/ServerList`, stored as one JSON value; the
+  old single `server_address` is read once as its only entry and still written
+  as the server in use). `core/Failover` is the whole policy — 15 s health
+  probes while on screen, two failures in a row, the others in list order,
+  none-reachable announced once, **no automatic fail-back** — fed by
+  `FailoverWatcher` and tested case by case with no I/O; `core/ServerProbe`
+  is tested against real loopback servers. Every automatic switch is
+  journalled (`core/FailoverJournal`, last 20, garbage dropped never thrown)
+  and announced (snackbar + the *Server failover* channel); a hand-picked
+  server is neither. A failover opens the new server's start page and
+  re-locks the origin. The phone's own server is never in the list, and
+  switching modes keeps the whole list. The share target fails over through
+  `core/WriteTarget`: a note lands on a reachable server or is reported not
+  saved, never dropped.
 - **The vault rules hold on the phone.** `--vault` and `--cloud-settings` are
   separate paths, the settings beside the vault, never in it. There is no
   `git` on a phone, so history is off there by the server's own degradation

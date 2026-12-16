@@ -23,18 +23,21 @@
         app:iconSpaceReserved="false"
         app:key="cat_remote"
         app:title="@string/pref_cat_remote">
-        <EditTextPreference
-            app:iconSpaceReserved="false"
-            app:key="server_address"
-            app:singleLineTitle="false"
-            app:title="@string/pref_address"
-            app:useSimpleSummaryProvider="true" />
+        <!-- The list, its order and the one in use: ServersActivity.
+             Not persisted itself; ConfigStore keeps the list. -->
         <Preference
             app:iconSpaceReserved="false"
-            app:key="find_servers"
+            app:key="servers_list"
+            app:persistent="false"
             app:singleLineTitle="false"
-            app:summary="@string/pref_find_summary"
-            app:title="@string/pref_find" />
+            app:title="@string/pref_servers" />
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="failover_history"
+            app:persistent="false"
+            app:singleLineTitle="false"
+            app:summary="@string/failover_history_summary"
+            app:title="@string/failover_history" />
     </PreferenceCategory>
 
     <PreferenceCategory

@@ -15,7 +15,6 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import io.github.chinmay28.thoughtmesh.core.AppMode
 import io.github.chinmay28.thoughtmesh.core.DiscoveryProtocol
-import io.github.chinmay28.thoughtmesh.core.Origin
 import kotlin.concurrent.thread
 
 /**
@@ -79,11 +78,13 @@ class SetupActivity : AppCompatActivity() {
             val m = mode ?: return@setOnClickListener
             var c = store.load().copy(mode = m)
             if (m == AppMode.REMOTE) {
-                val o = Origin.parse(address.text.toString()).getOrElse {
+                // The address goes into the list of servers — the entry already
+                // there for it, or a new one at the end — and is the one in use.
+                val servers = c.servers.useOrAdd(address.text.toString()).getOrElse {
                     addressLayout.error = it.message
                     return@setOnClickListener
                 }
-                c = c.copy(serverAddress = o.toString())
+                c = c.copy(servers = servers)
             }
             store.save(c)
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP))

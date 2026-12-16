@@ -29,6 +29,8 @@ on Thought Mesh's port, 8881: `pi.local` is `http://pi.local:8881`. An
 `https://` address over Tailscale Serve or a reverse proxy works too; a private
 CA works once it is installed in Android's settings.
 
+You can add more servers later — see *Several servers* below.
+
 **Keep the notes on this phone.** The server starts in the background and the
 app opens it at `http://127.0.0.1:8881`, reachable from this phone only. A
 notification says it is running, with a **Stop** button.
@@ -50,9 +52,9 @@ the graph, Today, Sync. On top of that:
   yours goes after it.
 - **Switch in one tap.** The thin strip above the page says which Thought
   Mesh you are looking at — *On this phone* or the server's name — and
-  **Switch** goes to the other one. Nothing is moved or deleted: the server's
-  address and the phone's vault both stay where they are, and the server on
-  the phone starts or stops as it does from Settings. With no server address
+  **Switch** goes to the other one. Nothing is moved or deleted: your list of
+  servers and the phone's vault both stay where they are, and the server on
+  the phone starts or stops as it does from Settings. With no server
   remembered yet, Switch asks for one (Back leaves you on the phone). On a
   phone that cannot run Thought Mesh there is nothing to switch to, so the
   strip shows only the server.
@@ -61,6 +63,48 @@ the graph, Today, Sync. On top of that:
   or **Switch to *server*** — whichever mode you are not in.
 - **App settings** is the ⚙ in the page's header, inside the app only.
 - Links to other sites open in your browser — Dropbox's sign-in included.
+
+## Several servers
+
+If you run more than one Thought Mesh and keep them in sync (Sync page, *With
+another Thought Mesh*), the app can use whichever one is up. In
+**Settings → Servers**:
+
+- **Add a server** (an address and, if you like, a name), or **Find on this
+  network**. The same server twice is refused, however its address is typed.
+- Tap a server to **Use now**, **Edit**, **Move up** / **Move down** or
+  **Remove** it. The one marked *in use* is the one the app opens.
+- The order is the order the app falls back in. While the app is connected to
+  a server, the last one can't be removed — switch to keeping the notes on
+  this phone instead, if that's what you want.
+
+**Failover.** While the app is open it checks the server in use every 15
+seconds. If it fails twice in a row (or a page won't load and the next check
+fails too), the app opens the first server further down the list that
+answers, at its home page, and tells you: a notice at the bottom of the screen
+("Couldn't reach *A* — switched to *B*") and a notification. If none answers,
+you get the usual *Cannot reach* screen with **Retry**, and the app keeps
+trying all of them every 15 seconds and opens the first that comes back. It
+never moves you back by itself when an earlier server returns — pick it in
+the list when you want it. Nothing is checked while the app is in the
+background, or when the notes are on this phone.
+
+On Android 13 and newer the app asks to show notifications when you add a
+second server. If you say no, the notice inside the app still shows.
+
+**Failover history** (in the server list, in Settings and on the notice)
+lists the last 20 times the app moved by itself: when, from where, to where,
+and why ("timed out", "connection refused", "name not found", "HTTP 503",
+"not a Thought Mesh server" …). **Clear** empties it. Servers you pick
+yourself are not in it.
+
+**Sharing to Thought Mesh** uses the same list: if the server in use doesn't
+answer, the note goes to the next one that does (which then becomes the one in
+use, with the same notice), and if none answers you are told it was **not
+saved** — it is never lost quietly.
+
+After updating from a version with a single server address, that address is
+the list's only entry; nothing else changes.
 
 ## On the phone: what is different
 
@@ -103,7 +147,8 @@ the graph, Today, Sync. On top of that:
 | Setting | What it does |
 | --- | --- |
 | Run Thought Mesh on this phone | Switch between thin client and full stack; each keeps its own settings |
-| Server address / Find servers | The thin client's server |
+| Servers | The thin client's servers, in failover order, and the one in use |
+| Failover history | The last 20 automatic switches between servers |
 | Serve other devices on this network | Full stack: listen on every interface and answer the network search |
 | Keep running when the app is closed | Full stack: leave the server up after the app closes |
 | Name on the network | What other apps list this phone as |

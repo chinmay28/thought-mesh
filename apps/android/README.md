@@ -36,6 +36,70 @@ web view opens: the configured server, or `http://127.0.0.1:<port>`. The
 bridge, navigation rules and the share target are the same code keyed on that
 origin.
 
+## Several servers, and failing over between them
+
+"Connect to a server" holds an ordered list of servers, not one address
+(`core/ServerList`: add, edit, remove, move up/down, use; duplicates — the
+same origin however it was typed — refused; the last one kept while the app
+is connecting to a server). Its order is the order failover tries them; the
+entry shown is *the server in use*, and the web view's origin lock, the bridge
+and the share target are all keyed on that one origin, exactly as they were on
+the single address. The list is one JSON value in the settings (`servers`);
+the first load after the update reads the old `server_address` as its only
+entry and saves it, and the address of the server in use is still written
+there so an older build installed over this one opens the same server. The
+phone's own server is never an entry: failover is "Connect to a server" only.
+
+Why: servers that sync with each other (`internal/peer`) usually hold the same
+vault, so either can serve the phone.
+
+- **Watching** (`FailoverWatcher`, glue; `core/Failover`, every decision). While
+  `MainActivity` is started (onStart → onStop) in server mode, the server in use
+  gets a `GET /api/health` every 15 s (`core/ServerProbe`: plain
+  `HttpURLConnection`, 5 s connect + 5 s read, read by `Health`, failures worded
+  by `core/Reasons` — "timed out", "connection refused", "name not found",
+  "HTTP 503", "not a Thought Mesh server"). A main-frame load error that means
+  unreachable (`core/PageError`: host lookup, connect, timeout, I/O, unknown —
+  never an HTTP status, which the server itself sent) counts as a failed probe
+  and asks for another at once. Two failures in a row declare it unreachable.
+- **Failing over.** The other entries are probed in list order, the one in use
+  skipped; the first healthy one becomes the server in use and the activity is
+  recreated on its **start page** (a note's path on one vault need not exist on
+  another — they may not have synced yet), which re-locks the origin. The list
+  is never reordered. If none answers, the page shows "cannot reach" with
+  Retry and every entry — the one in use first — is tried every 15 s; the first
+  to answer is switched to (a failover) or, if it is the one in use, simply
+  reloaded. **No automatic fail-back**: an earlier server coming back does not
+  move the page under the person (`Failover.FAIL_BACK`, one constant).
+- **Telling the person** (`FailoverNotices`). Every automatic switch is a
+  snackbar on the main screen — "Couldn't reach A — switched to B", with a
+  *Failover history* action — a notification on the *Server failover* channel
+  (default importance; tapping opens the app) and an entry in the journal.
+  "No server answered" is announced the same way, once, when it starts (only
+  with two or more servers: with one there is nothing to fail over to, and
+  the page's own "cannot reach" says it). Notifications need
+  `POST_NOTIFICATIONS` on Android 13+: `ServersActivity` asks, with a one-line
+  reason, when a second server is saved; refused, the snackbar still shows.
+- **The journal** (`core/FailoverJournal`): the last 20 events, newest first,
+  as JSON in the settings (`failover_journal`) — time, kind (`failover` /
+  `none-reachable`), from, to, reason. Anything unreadable in it is dropped,
+  never thrown. `FailoverHistoryActivity` lists it in the phone's date format
+  and zone, with Clear. A server picked by hand is not a failover and is not
+  journalled.
+- **The share target fails over too** (`core/WriteTarget`). A note shared from
+  another app goes to the server in use if it answers its health check, else
+  to the next in list order that does; a write that got no answer at all moves
+  on, a server that answered and refused is final. Landing elsewhere makes that
+  server the one in use (so the note opens where it is) and is announced and
+  journalled like any failover; no server taking it is reported as *Not saved*,
+  with each server's reason. Today's note keeps `base_mtime_ms` on whichever
+  server it lands.
+
+`FailoverTest`, `ServerListTest` and `FailoverJournalTest` hold every rule as a
+case; `ServerProbeTest` runs the probe against real HTTP servers on loopback
+(healthy, another app, 503, a closed port, one that never answers). There is
+no emulator in CI, so the Android half is build- and lint-checked only.
+
 ## The server on the phone
 
 - **The binary.** Gradle's `buildThoughtmeshServer-arm64-v8a` (before
@@ -109,7 +173,8 @@ declares and every variable one `hostenv` reads.
   ("Switch to this phone" / "Switch to *host*", `ACTION_SWITCH` carrying the
   target mode, so a stale pinned copy is a no-op) does the same. A switch
   saves only the mode and goes through the path Settings takes (server on the
-  phone started or stopped, page reopened); with no address remembered it
+  phone started or stopped, page reopened); the remembered server list and the
+  one in use are kept as they are on the phone. With no server remembered it
   opens the setup screen for the address only, saving nothing until it
   succeeds. `OneTapSwitchTest` covers every state.
 - **Launcher shortcuts**: Today (`/today`), New note (`/?new=1`, the composer
@@ -172,7 +237,8 @@ badge PNGs are copies of `apps/web/public/dev-badge*.png`.
 ```
 apps/android/
 ├── core/   plain Kotlin, JVM-tested, no Android:
-│           Origin, NavigationPolicy, AppConfig, ModeSwitch (+ OneTapSwitch), ServerLaunch
+│           Origin, NavigationPolicy, AppConfig, ServerList, ModeSwitch (+ OneTapSwitch),
+│           Failover (+ WriteTarget), FailoverJournal, ServerProbe (+ Reasons, PageError), ServerLaunch
 │           (+ DnsList, MachineName), ServerSupervisor (+ RestartPolicy,
 │           StaleServers), Health, AppLinks, Capture (+ SharedText, Journal),
 │           NoteName, Bridge, Transfers, FileNames, AcceptTypes,
@@ -180,6 +246,7 @@ apps/android/
 └── app/    the Android shell: MainActivity, PageBridge + assets/thoughtmesh-bridge.js,
             ServerService + LocalServer + DnsWatcher, ShareActivity, Downloads,
             Sharing, SaveToDownloadsActivity, SetupActivity, SettingsActivity, ModeShortcut,
+            ServersActivity, FailoverWatcher, FailoverNotices, FailoverHistoryActivity,
             LanDiscovery, DevBadge, ConfigStore
 ```
 
