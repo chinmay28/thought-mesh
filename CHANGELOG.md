@@ -18,7 +18,7 @@ version; rename it to the version when cutting the release. Keep the format:
 - bullet points
 ```
 
-## Unreleased
+## v2026.12.24 — sync with another Thought Mesh
 
 - **Sync one Thought Mesh with another.** On the Sync page of either one, type
   the other's address (`pi.local`, `192.168.1.5:8881`) and the two vaults are
