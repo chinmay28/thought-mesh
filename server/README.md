@@ -19,8 +19,14 @@ Packages:
 - `internal/cloud` — automatic Dropbox sync: OAuth (redirect + paste-a-code),
   folder browsing, scheduled upload of the vault zip. Settings and tokens in a
   0600 JSON file outside the vault (`cloud.Store`).
-- `internal/api` — the HTTP layer; wire contract pinned by `api_test.go` and
-  `cloud_test.go`.
+- `internal/peer` — two-way sync with another Thought Mesh over HTTP: the
+  caller's loop (`Service`), what the called side serves (`Receiver`), and the
+  conflicts and decisions it holds for its callers (`Inbox`). Uses
+  `cloud.Engine` — the same three-way comparison as Dropbox sync — against
+  its own state files, also outside the vault.
+- `internal/api` — the HTTP layer; wire contract pinned by `api_test.go`,
+  `cloud_test.go` and `peer_test.go` (which runs two servers against each
+  other).
 - `internal/version` — calendar version `vYEAR.MONTH.<commit count>`; the
   commit's month (`Date`) and count (`Patch`) are stamped at link time (see
   `scripts/version.mjs --ldflags` at the repo root).

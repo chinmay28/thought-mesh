@@ -60,10 +60,11 @@ npm run dev --workspace @thoughtmesh/web        # PWA on http://localhost:5173, 
 
 The `serve` subcommand (also the default with no args) takes `--host`, `--port`,
 `--vault`, `--web-dist`, `--cloud-settings`, `--dropbox-client-id`,
-`--dropbox-client-secret`, `--public-url`, `--history`, `--discovery-port` and
-`--name` flags; each **overrides** its env-var fallback (`HOST`, `PORT`,
+`--dropbox-client-secret`, `--public-url`, `--history`, `--peer-settings`,
+`--discovery-port` and `--name` flags; each **overrides** its env-var fallback (`HOST`, `PORT`,
 `THOUGHTMESH_VAULT`, `WEB_DIST`, `THOUGHTMESH_CLOUD_SETTINGS`,
 `THOUGHTMESH_DROPBOX_CLIENT_ID`, `THOUGHTMESH_HISTORY`,
+`THOUGHTMESH_PEER_SETTINGS`,
 `THOUGHTMESH_DISCOVERY_PORT`, `THOUGHTMESH_NAME`, …), which overrides the
 built-in default. `THOUGHTMESH_DNS_FILE`/`THOUGHTMESH_DNS`/`THOUGHTMESH_TZ`
 (`internal/hostenv`) exist for the Android app and are inert unset.
@@ -249,6 +250,64 @@ The cloud routes add two statuses to `api.handleErr`: `cloud.ConfigError`→400
 came from Dropbox). `api.New` takes the service as its third argument and
 skips the routes when it's nil — the web client treats a 404 on
 `GET /api/cloud/sync` as "this server doesn't do cloud sync".
+
+### Sync with another Thought Mesh lives in `internal/peer`
+
+Two servers keep their vaults the same over the network: type one's address
+into the other's Sync page. It is **the same engine as Dropbox sync, pointed
+at a different remote** — `cloud.Engine` (comparison, application, parked
+conflicts) works against a `cloud.Remote`, and both Dropbox
+(`providerRemote`) and a peer (`peer.Client`) are one. Don't grow a second
+sync algorithm, and don't merge the two syncs' state: each has its own
+settings and `StateStore`, and a vault can do both at once.
+
+The one given the address is the **caller** (`peer.Service`: the address, the
+state, a loop every 30s plus `Kick`). The other is the **called** side
+(`peer.Receiver` + `peer.Inbox`) and needs nothing set. Rules to preserve:
+
+- **Only the caller opens connections.** That is what lets a phone on a
+  loopback bind sync with a server, and why the called side *holds* things
+  for its caller (reported conflicts, decisions made there) instead of
+  sending them. Don't add a callback from the called side.
+- **Everything it keeps is outside the vault**, beside the cloud settings:
+  `thoughtmesh-peer.json` (`--peer-settings`), the sync state, the inbox and
+  two blob caches. The Android app passes no flag for it — the default lands
+  in its data directory next to `--cloud-settings`; keep that default.
+- **Writes on the peer are conditional on the revision the run listed**
+  (the content hash; `cloud.RevAbsent` for create-only). A refusal is
+  `cloud.ErrRevisionConflict` → 409 → a parked conflict, never a failed run
+  and never an overwrite.
+- **A decision is recorded, then carried out by an ordinary run.**
+  `Engine.Settle` rewrites the agreed base to the losing side's hash, so the
+  next run propagates the winner through the same conditional writes. That is
+  what makes a decision work while the other server is off, and what turns a
+  decision overtaken by a later edit back into a conflict instead of losing
+  the edit. Don't "optimise" it into writing the peer directly from the
+  resolve handler. (`Engine.Resolve`, immediate, is Dropbox's.)
+- **Both sides show every conflict and either can answer** — keep-mine,
+  take-theirs, merge, as everywhere. The called side's copy is `Flip`ped so
+  "mine" always means the server being looked at; a decision made there
+  travels back as a `Decision` the caller acknowledges (`consumed`).
+- **A vault about to change is checkpointed first, on whichever side**:
+  history commit, or the zip where git is missing (at most hourly — runs are
+  30s apart). `Receiver.guard` does it once per caller run.
+- **An idle run writes no file.** Two paired servers with nothing to say must
+  not rewrite state or settings every half minute (a phone's flash, and a
+  settings mtime that means something).
+- **Paths from the wire go through `vault.CleanFilePath`** on both ends;
+  `.git` neither lists nor accepts writes.
+- **No auth, deliberately** — same trust model as the rest of the API. The
+  instance id is identification only (it refuses self-pairing).
+- Unpairing, a history rollback and a backup restore all forget the agreed
+  state (`ForgetSyncState`), exactly as for Dropbox and for the same reason.
+
+`api.New` takes the peer service as its fifth argument and skips the routes
+when it's nil; the web client treats a 404 on `GET /api/peer/sync` as "this
+server can't". The UI is `components/PeerSync.tsx` (card + the
+`PeerConflictPrompt` shown on every other page) and shares
+`components/SyncConflicts.tsx` with the Dropbox section — one conflict UI,
+two sources. `api/peer_test.go` runs two real servers against each other;
+extend that when changing the protocol, together with `apps/web/src/api/peer.ts`.
 
 ### Version history is a git repository in the vault
 

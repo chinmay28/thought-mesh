@@ -150,12 +150,12 @@ type Provider interface {
 	DeleteFile(ctx context.Context, accessToken, folderID, rel string) error
 }
 
-// ErrRevisionConflict is what a provider returns when a conditional upload was
-// refused because the remote file had moved on. The sync engine turns it into
-// an ordinary conflict rather than a failed run: somebody wrote to Dropbox
+// ErrRevisionConflict is what the other side returns when a conditional write
+// was refused because the file there had moved on. The sync engine turns it
+// into an ordinary conflict rather than a failed run: somebody wrote over there
 // while we were working, which is the situation the whole conflict machinery
 // exists for.
-var ErrRevisionConflict = errors.New("the file in the cloud changed while syncing")
+var ErrRevisionConflict = errors.New("the file on the other side changed while syncing")
 
 // Credentials are the OAuth client the operator registered with a provider.
 // Thought Mesh is self-hosted, so there is no shipped application identity to

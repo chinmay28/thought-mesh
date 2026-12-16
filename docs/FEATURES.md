@@ -120,11 +120,12 @@ Consequences, both ways:
 | Same data on every device | 💰 Obsidian Sync, or DIY (iCloud/Syncthing/git) | ✅ inherent — one server, every client sees the same vault instantly |
 | Mobile apps | ✅ native iOS/Android | ✅ installable PWA (Add to Home Screen), and an Android app (`thought-mesh.apk` from the releases) that opens your server or runs the whole server on the phone; ❌ iOS app |
 | Share into notes from other apps | ✅ | ✅ Android: share text or a link → a new note, or a paragraph in today's note; launcher shortcuts for Today and New note |
-| Offline on the phone | ✅ local vault | ⚠️ Android full-stack mode: the vault lives on the phone and syncs with Dropbox; no version history there (no git on a phone) |
+| Offline on the phone | ✅ local vault | ⚠️ Android full-stack mode: the vault lives on the phone and syncs with Dropbox or with another Thought Mesh; no version history there (no git on a phone) |
 | End-to-end encrypted sync | ✅ with Obsidian Sync | n/a — data never leaves your network unless you enable Dropbox sync |
 | Version history | 💰 Sync history; File Recovery core plugin | ✅ built in: the vault is a git repository the server commits a couple of minutes after you stop writing and around every sync. A note shows its own earlier versions and can be put back to one; the whole vault can be rolled back — itself recorded as a new version, so that is undoable too. Needs `git` installed |
 | Roll back a mistake | ⚠️ File Recovery snapshots, per file | ✅ per note or the whole vault, from any recorded version, with `git log` in the vault as the escape hatch |
 | Cloud sync | 💰 Obsidian Sync, or DIY | ✅ built-in two-way sync with a folder in your Dropbox (hourly/daily/weekly/monthly or on demand). The folder is your vault as an ordinary directory tree, so notes edited or deleted elsewhere come back; OAuth app registered per deployment, tokens stored outside the vault |
+| Two servers, same notes | ⚠️ DIY (Syncthing/git between machines) | ✅ built in: give one Thought Mesh the other's address on the Sync page and the two vaults are kept the same, every half minute. Each works alone while the other is off and they catch up afterwards; a note changed on both is asked about on both, and answering on either settles it. No setup on the second one; trusted network only (no auth, no encryption of its own) |
 | Conflict resolution | ⚠️ Sync keeps both copies as separate files | ✅ neither version is overwritten: keep mine, take theirs, or merge — with a three-way merge that combines edits to different parts of a note and marks only what genuinely collides. Same three choices when a save lands on a note that moved underneath the editor |
 | Restore from backup | reinstall + resync | ✅ the server zips the vault before any sync that would replace or delete a note locally; "Undo a sync" on the Sync tab puts one back (and a backup is just a zip, so unzipping by hand works too) |
 
@@ -136,7 +137,7 @@ Consequences, both ways:
 | Cost | free; Sync/Publish paid; commercial license for work use (policy has varied) | free, self-hosted; your only cost is the hardware you already run |
 | Telemetry | minimal, closed client | none; the server serves you and no one else |
 | Data leaves your machines | only via sync/publish | only if you enable Dropbox sync |
-| Auth | n/a (local app) | ⚠️ none — trusted-network deployment (LAN/Tailscale/VPN); see ARCHITECTURE.md §9 |
+| Auth | n/a (local app) | ⚠️ none — trusted-network deployment (LAN/Tailscale/VPN); see ARCHITECTURE.md §10 |
 
 ## When to choose which
 

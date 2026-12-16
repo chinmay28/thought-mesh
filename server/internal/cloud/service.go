@@ -578,26 +578,10 @@ func (s *Service) recordRun(result *SyncResult, runErr error) error {
 		// Even a failed run usually moved some files; what it managed is worth
 		// keeping on screen, and a nil result (the run never started) clears
 		// the counts rather than leaving the previous run's on display.
-		set.LastResult = summarize(result)
+		set.LastResult = result.Summary()
 		set.NextRunAt = nextRunISO(now, set.Frequency)
 	})
 	return err
-}
-
-// summarize projects a run onto the small record the settings file keeps.
-func summarize(result *SyncResult) *RunSummary {
-	if result == nil {
-		return nil
-	}
-	return &RunSummary{
-		Uploaded:      result.Uploaded,
-		Downloaded:    result.Downloaded,
-		DeletedLocal:  result.DeletedLocal,
-		DeletedRemote: result.DeletedRemote,
-		Unchanged:     result.Unchanged,
-		Conflicts:     len(result.Conflicts),
-		Failed:        result.Failed,
-	}
 }
 
 // RunIfDue runs a scheduled sync when one is owed. It reports whether it

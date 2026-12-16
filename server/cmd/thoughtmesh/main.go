@@ -29,6 +29,7 @@ import (
 	"github.com/chinmay28/thought-mesh/server/internal/history"
 	"github.com/chinmay28/thought-mesh/server/internal/hostenv"
 	"github.com/chinmay28/thought-mesh/server/internal/mesh"
+	"github.com/chinmay28/thought-mesh/server/internal/peer"
 	"github.com/chinmay28/thought-mesh/server/internal/vault"
 )
 
@@ -88,6 +89,10 @@ type config struct {
 	cloudSettings string
 	dropbox       cloud.Credentials
 	publicURL     string
+	// Syncing with another Thought Mesh: where this server keeps who its peer
+	// is and what the two last agreed on. Like the cloud settings it stays
+	// OUTSIDE the vault; unset, it sits beside them.
+	peerSettings string
 	// Version history: "auto" keeps the vault as a git repository (initializing
 	// one if it isn't already), "off" leaves the folder alone. Auto degrades to
 	// off by itself where git isn't installed.
@@ -129,6 +134,9 @@ func serve(args []string) error {
 	fset.StringVar(&cfg.publicURL, "public-url", os.Getenv("THOUGHTMESH_PUBLIC_URL"),
 		"origin this server is reached at, used to build the OAuth redirect URI "+
 			"(env THOUGHTMESH_PUBLIC_URL; default: the request's own origin)")
+	fset.StringVar(&cfg.peerSettings, "peer-settings", os.Getenv("THOUGHTMESH_PEER_SETTINGS"),
+		"settings file for syncing with another Thought Mesh — kept OUTSIDE the vault "+
+			"(env THOUGHTMESH_PEER_SETTINGS; default: thoughtmesh-peer.json beside the cloud settings)")
 	fset.StringVar(&cfg.history, "history", envOr("THOUGHTMESH_HISTORY", "auto"),
 		"vault version history: auto (keep the vault as a git repository) or off "+
 			"(env THOUGHTMESH_HISTORY)")
@@ -214,7 +222,20 @@ func run(cfg config) error {
 	scheduler.Start(context.Background())
 	logCloudProviders(cloudSvc)
 
-	apiHandler := api.New(v, m, cloudSvc, hist)
+	// Syncing with another Thought Mesh. Its settings, its sync state and the
+	// conflicts another server reports all live beside the cloud settings —
+	// outside the vault, since the vault is the very thing being synced. With
+	// no peer set the loop costs one small read per interval, and this server
+	// still answers one that calls it.
+	peerPath := cfg.peerSettings
+	if peerPath == "" {
+		peerPath = filepath.Join(filepath.Dir(settingsPath), "thoughtmesh-peer.json")
+	}
+	peerSvc := peer.New(peerPath, v, hist, serverName(cfg.name))
+	peerSvc.Log = log.Default()
+	go peerSvc.Run(context.Background())
+
+	apiHandler := api.New(v, m, cloudSvc, hist, peerSvc)
 	handler := withWebClient(apiHandler, cfg.webDist)
 
 	startDiscovery(cfg)

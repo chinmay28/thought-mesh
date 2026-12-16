@@ -24,7 +24,7 @@ func newHistoryServer(t *testing.T) (http.Handler, *vault.Vault, *history.Repo) 
 	if err != nil {
 		t.Fatalf("history.Open: %v", err)
 	}
-	return New(v, mesh.New(v), nil, h), v, h
+	return New(v, mesh.New(v), nil, h, nil), v, h
 }
 
 // A server without git answers honestly rather than 404 — the client has to be

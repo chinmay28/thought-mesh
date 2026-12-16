@@ -73,8 +73,20 @@ the graph, Today, Sync. On top of that:
   **paste a code** to connect: the redirect flow needs an https address the
   phone doesn't have. Before a sync replaces or deletes anything on the phone,
   the server zips the vault first — that is the undo, in place of history.
+- **Syncing the phone with a server.** On the Sync page, under *With another
+  Thought Mesh*, type your server's address — an IP address is the safest on a
+  phone (`192.168.1.5:8881`), since names like `pi.local` are often not
+  resolvable there. The phone then keeps its vault and the server's the same
+  whenever it can reach it, and carries on alone when it cannot; a note
+  changed on both is asked about on both. The phone does the calling, so it
+  does **not** need *Serve other devices on this network* for this. It only
+  syncs while its server is running — turn on *Keep running when the app is
+  closed* if it should happen in the background. Pairing the other way round
+  (typing the phone's address into a server) needs the phone shared on the
+  network and reachable at a stable address, which is rarely what you want.
 - **Where things are.** The vault is a plain folder of markdown files in the
-  app's private storage; the Dropbox settings, tokens and sync state sit
+  app's private storage; the Dropbox settings, tokens and sync state — and what it
+  keeps for syncing with another Thought Mesh — sit
   *beside* it, never inside it, as on a server. Uninstalling the app deletes
   both — sync to Dropbox first if the notes matter.
 - **Settings → Serve other devices on this network** binds the server to every

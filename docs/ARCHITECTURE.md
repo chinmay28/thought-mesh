@@ -32,7 +32,8 @@ thought-mesh/
 │   └── internal/
 │       ├── vault/              #   the note store: a folder of .md files
 │       ├── mesh/               #   derived link structure: backlinks, graph, search
-│       ├── cloud/              #   automatic Dropbox sync
+│       ├── cloud/              #   the three-way sync engine, and Dropbox sync on it
+│       ├── peer/               #   sync with another Thought Mesh, on the same engine
 │       ├── api/                #   the HTTP layer (wire contract pinned by tests)
 │       ├── history/            #   version history: the vault as a git repository
 │       ├── merge/              #   line-level diff3 for conflicts
@@ -185,6 +186,17 @@ statuses 200/201/204/400/404/409 (+502 for cloud). The contract is pinned by
 | `GET /api/cloud/sync/backups` | local pre-sync copies of the vault, newest first |
 | `POST /api/cloud/sync/backups/restore` | undo a sync from one of those backups |
 | `PUT/DELETE /api/cloud/sync/providers/{id}` | per-deployment OAuth app setup |
+| `GET /api/peer/sync` | sync with another Thought Mesh: who, last run, callers, every waiting conflict |
+| `PUT /api/peer/sync/peer` | pair with the Thought Mesh at `address` and run the first sync |
+| `DELETE /api/peer/sync/peer` | stop syncing (both keep what they hold) |
+| `POST /api/peer/sync/run` | sync now |
+| `GET /api/peer/sync/conflicts/{path}?peer_id=` | both versions, the base, and a merge of them |
+| `POST /api/peer/sync/resolve` | settle one conflict (`keep_local` / `keep_remote` / `merge`), from either side |
+| `DELETE /api/peer/sync/callers/{id}` | drop what is held for a server that used to call this one |
+| `GET /api/peer/tree` | *server to server:* this vault's files with content hashes, and who this is |
+| `GET/PUT/DELETE /api/peer/files/{path}?rev=` | *server to server:* one file; writes and deletes conditional on `rev` (409 when it moved) |
+| `PUT /api/peer/conflicts` | *server to server:* the caller's parked conflicts in, decisions made here out |
+| `PUT /api/peer/blobs/{hash}` | *server to server:* a version the called side needs to show or merge a conflict |
 
 Concurrency is optimistic and file-native: a save may carry `base_mtime_ms`,
 the mtime the edit started from. If the file moved beneath the editor (another
@@ -198,7 +210,8 @@ a LAN.
 
 Domain errors map centrally in `handleErr`: `ValidationError`→400,
 `NotFoundError`→404, `ExistsError`→409, `cloud.ConfigError`→400,
-`cloud.ProviderError`→502, anything else→500.
+`cloud.ProviderError`→502, `cloud.ErrRevisionConflict`→409 (a conditional
+peer write that found the file moved), anything else→500.
 
 ## 5. The client (`apps/web`)
 
@@ -355,7 +368,100 @@ Rules that must hold:
   treating the old hashes as a base there would read as "every note was deleted
   remotely" and push that deletion.
 
-## 7. Version history (`internal/history`)
+## 7. Sync with another Thought Mesh (`internal/peer`)
+
+Two servers — a Pi and a phone, a laptop and a home server — keep their
+vaults the same over the network. It is the Dropbox design pointed at a
+different remote, not a second sync algorithm: `cloud.Engine` holds the
+comparison (`decide()`), its application, the parked conflicts and their
+resolution, and works against a `cloud.Remote` — list, upload, download,
+delete. Dropbox is one `Remote`; a Thought Mesh serving `/api/peer/*` is
+another. Each has its **own** state file and base cache, so the two kinds of
+sync know nothing of each other and a vault can do both.
+
+### One calls, the other answers
+
+Pairing is typing one server's address into the other's Sync page. The one
+that was given the address is the **caller** (`peer.Service`): it holds the
+address, the last-agreed state, and a loop that runs every 30 seconds and when
+kicked. The other is the **called** side (`peer.Receiver`): it serves its tree
+and files to whoever asks and needs nothing configured, which is what "the
+other needs nothing" means. Only the caller ever opens a connection — so a
+phone bound to loopback can sync with a server it can reach, and nothing has
+to be reachable in both directions.
+
+Each server has a random `instance_id` (in `thoughtmesh-peer.json`), sent as
+`X-Thoughtmesh-Instance`. It is identification, not authentication: it stops a
+server pairing with itself and lets the called side keep what it holds per
+caller.
+
+A run: fetch the peer's tree (paths + content hashes; the hash doubles as the
+revision) → apply any decisions waiting → `Engine.Run` → report conflicts.
+"The other is down" is simply a run that fails at the first step; it is
+recorded, shown on the Sync page, and the next tick tries again. Nothing is
+queued while apart — the comparison against the last-agreed state *is* the
+catch-up, however long it has been.
+
+- **Writes on the peer are conditional.** An upload or delete carries the
+  revision the caller's listing showed (`absent` for "only if it isn't
+  there"); the called side re-hashes under its lock and answers 409 when the
+  file moved in between, which the engine parks as an ordinary conflict.
+- **Renames arrive as what they are on disk**: a deletion, a new file, and
+  edits to every note whose wikilinks `Mesh.Rename` rewrote. A rename on one
+  side against an edit of the same note on the other is an edit-vs-delete
+  conflict, and is asked about.
+- **Paths are validated on both ends** with `vault.CleanFilePath`; a hidden
+  segment or traversal is refused before it reaches the filesystem, so `.git`
+  can neither be listed nor written.
+
+### A conflict is asked about on both, and answered once
+
+The caller's engine parks a conflict; after each run it reports its parked
+conflicts to the called side (`PUT /api/peer/conflicts`), along with the
+versions needed to show and merge them (`PUT /api/peer/blobs/{hash}`, only
+those asked for). The called side keeps them in its `Inbox`, flipped so that
+"mine" there means its own version. Both Sync pages therefore list the same
+conflict, and every other page shows a prompt while one waits.
+
+A decision is recorded, not executed: `Engine.Settle` rewrites the agreed base
+for that path to the *losing* side's current hash (for a merge, writes the
+merged text locally and sets the base to the remote's hash). The next ordinary
+run then sees "one side moved, the other didn't" and carries the winner
+across, through the same conditional writes as everything else. Three things
+follow:
+
+- it works while the other server is off — the decision waits in the state;
+- if either side changed again after the decision was made, the hashes no
+  longer match and it is a conflict again rather than a lost edit;
+- a decision made on the called side is held in its inbox until the caller
+  collects it at the start of its next run and settles it the same way,
+  acknowledging it in the following report.
+
+### Safety
+
+- **Settings, state, inbox and caches live outside the vault**, beside the
+  cloud settings (`thoughtmesh-peer*.json` and two blob directories), 0600 and
+  written atomically. `--peer-settings` moves them.
+- **A vault about to be changed is checkpointed first**, on whichever side:
+  the caller commits "Local edits before sync with …" before a run that will
+  touch its vault and "Sync with …" after; the called side commits once per
+  caller run before the first write lands. Without git (a phone), a zip is
+  written beside the settings instead — at most one an hour, since runs are
+  half a minute apart.
+- **An idle pair writes nothing**: a run that moves nothing rewrites neither
+  the state nor the settings file.
+- **Unpairing, rolling history back, or restoring a backup forgets the
+  agreed state**, as with Dropbox: the next run is a fresh merge in which
+  nothing is deleted for being on one side only.
+- **No auth**, like the rest of the API (§10): any server that can reach this
+  one can sync with it. That is the existing trust model, not a new hole —
+  the same client could already `PUT /api/notes/…`.
+
+Not done: more than one *outgoing* peer per server (any number may call one;
+chains like A→B→C converge over successive runs), and finding nearby servers
+by LAN discovery — the address is typed.
+
+## 8. Version history (`internal/history`)
 
 The vault is kept as an ordinary **git repository**, in the vault folder
 itself. Git rather than a scheme of our own for the same reason the notes are
@@ -423,7 +529,7 @@ actually moved something is recorded even when the vault itself is unchanged —
 an upload-only sync leaves the vault exactly as it was and is still the moment
 the notes went to Dropbox. So is a run the user annotated.
 
-## 8. Versioning, releases, deployment
+## 9. Versioning, releases, deployment
 
 - **Calendar versioning `vYEAR.MONTH.<commit count>`** (the scheme from
   sand-vault): YEAR.MONTH is the month of HEAD's committer date, in the
@@ -479,13 +585,13 @@ inert unless used:
 The phone keeps the server's rules: the vault is `--vault <app files>/vault`,
 the cloud settings `--cloud-settings` beside it, never in it. A phone has no
 `git`, so history is off there exactly as on any machine without it — the
-server degrades by itself (§7) and cloud sync keeps its pre-sync zip backups
+server degrades by itself (§8) and cloud sync keeps its pre-sync zip backups
 instead. The app adds a share target (text or a link → a new note, or a
 paragraph appended to today's note, via `POST`/`PUT /api/notes` with
 `base_mtime_ms`, so a concurrent edit is never overwritten) and launcher
 shortcuts to `/today` and the composer; no new endpoint was needed.
 
-## 9. Trust model
+## 10. Trust model
 
 There is **no auth**, by design, matching CountRoster: the server is meant
 for a trusted network — a LAN, a Tailscale tailnet, a VPN. Anyone who can
@@ -500,7 +606,7 @@ Operators wanting HTTPS or exposure beyond the LAN should front it with
 Tailscale Serve or a reverse proxy — the PWA install prefers https anyway,
 and the OAuth redirect flow requires it.
 
-## 10. Testing strategy
+## 11. Testing strategy
 
 - Go tests live next to the code, one suite per package, each building a
   fresh vault in `t.TempDir()`. The API tests pin the wire contract the PWA
@@ -512,6 +618,13 @@ and the OAuth redirect flow requires it.
   follow its cursor; a stale-revision upload must report a conflict, not a
   failure). The comparison table itself is tested directly, case by case, with
   no I/O at all.
+- Peer sync is tested at three levels: the engine's decision-recording
+  (`Settle`) and the inbox's bookkeeping as pure functions; and, in
+  `api/peer_test.go`, **two whole servers** wired to each other through a
+  transport the test can cut, budget or interrupt — pairing, catching up after
+  time apart, the peer dying mid-run, renames, a conflict shown on both and
+  settled from either (also while the other is down), a write landing
+  mid-run, and the path refusals.
 - The history tests drive the real `git` binary against a real vault, which is
   the only way to check what that package promises: that what it writes is a
   repository git itself agrees with. They skip where git is missing, which is
@@ -520,7 +633,8 @@ and the OAuth redirect flow requires it.
   `Unable to create index.lock` and a commit is silently lost.
 - Web tests (vitest, jsdom, globals off) cover the markdown renderer —
   including "raw HTML never renders", "code fences stay literal" and
-  "frontmatter is not content" — the folder picker, and the time helpers.
+  "frontmatter is not content" — the folder picker, the time helpers, and
+  the peer-sync card and prompt against a stubbed server.
 - The Android app's decisions live in `apps/android/core`, plain Kotlin with
   JUnit tests, several of which read the other side's source to stay honest:
   the server's flags and variables (`ServerLaunchTest`), the discovery
@@ -530,16 +644,16 @@ and the OAuth redirect flow requires it.
 - Golden rule inherited from the versioning scheme: never assert the literal
   version string; its *shape* is pinned by `internal/version/version_test.go`.
 
-## 11. Non-goals (for now)
+## 12. Non-goals (for now)
 
-- **Auth/multi-user** — trusted-network deployment (see §9).
+- **Auth/multi-user** — trusted-network deployment (see §10).
 - **Attachments/images served from the vault** — the renderer shows remote
   images; serving vault-local files is future work in the server's static
   layer (cloud sync already carries them).
 - **Real-time collaborative editing** — 409-on-conflict, with a merge offered,
   is the intended model.
 - **Sub-file sync granularity** — a sync run compares whole files. Two people
-  typing into one note at the same time is what §11's first bullet rules out,
+  typing into one note at the same time is what §12's first bullet rules out,
   not what this is for.
 - **Plugins/themes** — the mesh primitives (files, links, graph) come first.
   See `docs/FEATURES.md` for the full product comparison with Obsidian.

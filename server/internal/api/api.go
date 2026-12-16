@@ -16,6 +16,7 @@ import (
 	"github.com/chinmay28/thought-mesh/server/internal/cloud"
 	"github.com/chinmay28/thought-mesh/server/internal/history"
 	"github.com/chinmay28/thought-mesh/server/internal/mesh"
+	"github.com/chinmay28/thought-mesh/server/internal/peer"
 	"github.com/chinmay28/thought-mesh/server/internal/vault"
 	"github.com/chinmay28/thought-mesh/server/internal/version"
 )
@@ -58,8 +59,11 @@ type noteJSON struct {
 // off — in which case the routes are still registered and answer `available:
 // 0` rather than 404, so the client can tell "no history here" from "a server
 // too old to have the feature".
-func New(v *vault.Vault, m *mesh.Mesh, cl *cloud.Service, h *history.Repo) http.Handler {
-	s := &server{v: v, m: m, cloud: cl, history: h}
+//
+// `p` may be nil too — a server that doesn't sync with another Thought Mesh
+// leaves those routes unregistered, and the client reads the 404 the same way.
+func New(v *vault.Vault, m *mesh.Mesh, cl *cloud.Service, h *history.Repo, p *peer.Service) http.Handler {
+	s := &server{v: v, m: m, cloud: cl, history: h, peer: p}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", s.health)
 	mux.HandleFunc("GET /api/notes", s.listNotes)
@@ -98,6 +102,9 @@ func New(v *vault.Vault, m *mesh.Mesh, cl *cloud.Service, h *history.Repo) http.
 		mux.HandleFunc("PUT /api/cloud/sync/providers/{provider}", s.cloudSyncSetCredentials)
 		mux.HandleFunc("DELETE /api/cloud/sync/providers/{provider}", s.cloudSyncClearCredentials)
 	}
+	if s.peer != nil {
+		s.registerPeer(mux)
+	}
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "no such endpoint")
 	})
@@ -109,6 +116,7 @@ type server struct {
 	m       *mesh.Mesh
 	cloud   *cloud.Service
 	history *history.Repo
+	peer    *peer.Service
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
@@ -135,6 +143,10 @@ func handleErr(w http.ResponseWriter, err error) {
 	var ce *cloud.ConfigError
 	var pe *cloud.ProviderError
 	switch {
+	case errors.Is(err, cloud.ErrRevisionConflict):
+		// A conditional write from another Thought Mesh found the file had
+		// moved on. Nothing was written.
+		writeErr(w, http.StatusConflict, err.Error())
 	case errors.As(err, &ve):
 		writeErr(w, http.StatusBadRequest, ve.Error())
 	case errors.As(err, &hv):

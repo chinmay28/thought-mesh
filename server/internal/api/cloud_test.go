@@ -117,7 +117,7 @@ func newCloudServer(t *testing.T) (http.Handler, *vault.Vault, *stubProvider) {
 		cloud.Registry{provider},
 		func() time.Time { return time.Date(2026, 8, 23, 12, 0, 0, 0, time.UTC) },
 		"")
-	return New(v, mesh.New(v), svc, nil), v, provider
+	return New(v, mesh.New(v), svc, nil, nil), v, provider
 }
 
 // connected walks the paste flow and picks a folder — where every sync-level

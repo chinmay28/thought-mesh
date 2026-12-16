@@ -36,6 +36,13 @@ app so every device shares one vault:
   deployment registers its own OAuth app (no shipped credentials), and the
   stored grant lives *outside* the vault so it can never leak into a vault you
   sync by other means.
+- **Sync one Thought Mesh with another.** Run one on a Pi and one on a phone,
+  type either one's address into the other's Sync page, and their vaults are
+  kept the same — checked every half minute, nothing to set up on the other
+  side. Each works by itself while the other is off and they catch up when it
+  is back. A note changed on both in the meantime is never overwritten: both
+  ask which version to keep (or merge them), and an answer on either settles
+  it on both. Like everything else here it assumes a network you trust.
 - **Every version of every note, kept.** Your vault is an ordinary git
   repository, and the server commits it a couple of minutes after you stop
   writing and around every sync — so "what did this note say last week?" is a
@@ -70,7 +77,7 @@ thought-mesh/
 │   └── android.md            # the Android app's user guide
 ├── server/                   # the Go backend — REST API over the vault, compiles to ONE static binary
 │   ├── cmd/thoughtmesh/      #   entrypoint; embeds the built PWA at release time
-│   └── internal/             #   vault (file store), mesh (link index), cloud (Dropbox sync), HTTP layer
+│   └── internal/             #   vault (file store), mesh (link index), cloud (sync engine, Dropbox), peer (sync with another Thought Mesh), HTTP layer
 ├── apps/
 │   ├── web/                  # @thoughtmesh/web — installable PWA client (Vite + React)
 │   └── android/              # the Android app: thin client, or the server on the phone

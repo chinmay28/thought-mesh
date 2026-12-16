@@ -355,6 +355,14 @@ func (s *server) cloudSyncRestoreBackup(w http.ResponseWriter, r *http.Request) 
 		handleErr(w, err)
 		return
 	}
+	// The vault now holds something no other side has seen — not Dropbox, and
+	// not another Thought Mesh either.
+	if s.peer != nil {
+		if err := s.peer.ForgetSyncState(); err != nil {
+			handleErr(w, err)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"backup": name, "files": files})
 }
 
