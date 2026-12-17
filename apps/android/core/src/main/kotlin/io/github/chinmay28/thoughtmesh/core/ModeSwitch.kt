@@ -9,7 +9,7 @@ sealed interface ModeChange {
     data object Unavailable : ModeChange
 
     /**
-     * Thin client with no usable server address yet. The mode is still
+     * Thin client with no server in its list yet. The mode is still
      * saved — the other mode's settings are kept either way — but the
      * address has to be asked for before the app can open anything.
      */
@@ -23,7 +23,7 @@ sealed interface ModeChange {
 object ModeSwitch {
     fun check(target: AppMode, config: AppConfig, canRunHere: Boolean): ModeChange = when (target) {
         AppMode.ON_PHONE -> if (canRunHere) ModeChange.Apply else ModeChange.Unavailable
-        AppMode.REMOTE -> if (Origin.parse(config.serverAddress).isSuccess) ModeChange.Apply else ModeChange.NeedsAddress
+        AppMode.REMOTE -> if (config.servers.activeOrigin().isSuccess) ModeChange.Apply else ModeChange.NeedsAddress
     }
 }
 
@@ -33,7 +33,7 @@ sealed interface SwitchAction {
     data class Switch(val to: AppMode) : SwitchAction
 
     /**
-     * Going to a server with no address remembered: open the address screen.
+     * Going to a server with none remembered: open the address screen.
      * Nothing is saved until it succeeds, so Back leaves the app where it was.
      */
     data object AskAddress : SwitchAction
@@ -52,7 +52,10 @@ sealed interface SwitchAction {
 sealed interface Place {
     data object Phone : Place
 
-    /** The remembered server, by its host; null when no address is remembered. */
+    /**
+     * The server in use from the remembered list, by its name or else its
+     * host; null when the list is empty.
+     */
     data class Server(val host: String?) : Place
 }
 
@@ -98,6 +101,6 @@ object OneTapSwitch {
 
     private fun place(mode: AppMode, config: AppConfig): Place = when (mode) {
         AppMode.ON_PHONE -> Place.Phone
-        AppMode.REMOTE -> Place.Server(Origin.parse(config.serverAddress).getOrNull()?.host)
+        AppMode.REMOTE -> Place.Server(config.servers.current?.shortLabel)
     }
 }

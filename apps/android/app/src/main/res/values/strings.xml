@@ -63,6 +63,46 @@
     <string name="capture_saved_today">Added to today\'s note</string>
     <string name="capture_failed">Not saved: %1$s</string>
 
+    <string name="capture_none_reachable">None of your servers answered.</string>
+
+    <!-- Several servers, and failing over between them -->
+    <string name="pref_servers">Servers</string>
+    <string name="pref_servers_summary_many">%1$s in use, of %2$d. If it stops answering, the app moves to the next one that does.</string>
+    <string name="pref_servers_none">No server yet</string>
+    <string name="servers_intro">The app opens the server in use. If it stops answering, it moves to the first server below that does, in this order, and tells you. It does not move back by itself: pick a server here to use it.</string>
+    <string name="servers_empty">No server yet. Add one, or find the ones on this network.</string>
+    <string name="servers_row">%1$d. %2$s</string>
+    <string name="servers_in_use">in use</string>
+    <string name="servers_add">Add a server</string>
+    <string name="servers_edit">Edit</string>
+    <string name="servers_use">Use now</string>
+    <string name="servers_up">Move up</string>
+    <string name="servers_down">Move down</string>
+    <string name="servers_remove">Remove</string>
+    <string name="servers_save">Save</string>
+    <string name="servers_name_hint">Name (optional)</string>
+    <string name="servers_last">The last server stays while the app connects to a server: there would be nothing to open without it.</string>
+    <string name="servers_last_phone">Keep the notes on this phone instead? The server list is kept as it is.</string>
+    <string name="channel_failover">Server failover</string>
+    <string name="failover_title">Switched server</string>
+    <string name="failover_notice">Couldn’t reach %1$s — switched to %2$s</string>
+    <string name="failover_none_notice">Couldn’t reach %1$s — no other server answered</string>
+    <string name="failover_because">Reason: %1$s</string>
+    <string name="failover_still_trying">No server in the list answers. The app keeps trying every 15 seconds and opens the first that does.</string>
+    <string name="failover_no_answer">no answer</string>
+    <string name="failover_history">Failover history</string>
+    <string name="failover_history_summary">The last 20 times the app moved to another server by itself.</string>
+    <string name="failover_history_empty">The app has not had to move to another server.</string>
+    <string name="failover_history_clear">Clear</string>
+    <string name="failover_kind_failover">Failover</string>
+    <string name="failover_kind_none">No server reachable</string>
+    <string name="failover_entry_head">%1$s · %2$s</string>
+    <string name="failover_entry_moved">%1$s → %2$s</string>
+    <string name="failover_entry_none">%1$s, and no other server answered</string>
+    <string name="failover_permission_why">With two servers the app can move to the second when the first stops answering. Allow notifications so it can tell you when it does.</string>
+    <string name="failover_permission_ok">Allow</string>
+    <string name="failover_permission_no">Not now</string>
+
     <!-- Files -->
     <string name="saved_to_downloads">Saved %1$s to Downloads</string>
     <string name="save_failed">Could not save %1$s: %2$s</string>
@@ -86,7 +126,6 @@
     <string name="pref_cat_remote">Server on another machine</string>
     <string name="pref_address">Server address</string>
     <string name="pref_find">Find servers on this network</string>
-    <string name="pref_find_summary">Lists the Thought Mesh servers that answer on this Wi-Fi.</string>
     <string name="pref_cat_phone">Thought Mesh on this phone</string>
     <string name="pref_port">Port</string>
     <string name="pref_share">Serve other devices on this network</string>

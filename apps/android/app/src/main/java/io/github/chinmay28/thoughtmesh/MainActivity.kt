@@ -35,14 +35,17 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.google.android.material.snackbar.Snackbar
 import io.github.chinmay28.thoughtmesh.core.AcceptTypes
 import io.github.chinmay28.thoughtmesh.core.AppLinks
 import io.github.chinmay28.thoughtmesh.core.AppConfig
 import io.github.chinmay28.thoughtmesh.core.AppMode
+import io.github.chinmay28.thoughtmesh.core.FailoverStep
 import io.github.chinmay28.thoughtmesh.core.Navigation
 import io.github.chinmay28.thoughtmesh.core.NavigationPolicy
 import io.github.chinmay28.thoughtmesh.core.OneTapSwitch
 import io.github.chinmay28.thoughtmesh.core.Origin
+import io.github.chinmay28.thoughtmesh.core.PageError
 import io.github.chinmay28.thoughtmesh.core.ServerState
 import io.github.chinmay28.thoughtmesh.core.SwitchAction
 
@@ -66,6 +69,11 @@ import io.github.chinmay28.thoughtmesh.core.SwitchAction
  * (the dynamic launcher shortcut, see ModeShortcut) does the same. Both ask
  * core/OneTapSwitch, and a switch changes only the saved mode, so each mode's
  * settings and data stay exactly where they were.
+ *
+ * Connected to a server, a [FailoverWatcher] looks at it every 15 seconds
+ * while the app is on screen; when it stops answering, the next server in
+ * the list that does is opened in its place (core/Failover decides), with a
+ * notice here, a notification and an entry in the failover history.
  */
 class MainActivity : AppCompatActivity() {
     private lateinit var store: ConfigStore
@@ -81,6 +89,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var fullscreen: FrameLayout
 
     private var bridge: PageBridge? = null
+    private var watcher: FailoverWatcher? = null
     private var unobserve: (() -> Unit)? = null
     private var loaded = false
     private var customView: View? = null
@@ -170,9 +179,27 @@ class MainActivity : AppCompatActivity() {
 
         when (config.mode) {
             AppMode.ON_PHONE -> startOnPhone()
-            else -> load()
+            else -> {
+                watcher = FailoverWatcher({ store.load().servers }, ::onFailoverStep)
+                load()
+            }
         }
         if (requested != null && requested !is SwitchAction.Switch) perform(requested)
+        // Reopened on another server by a failover: say so, once.
+        intent?.getStringExtra(EXTRA_NOTICE)?.let { text ->
+            intent.removeExtra(EXTRA_NOTICE)
+            showFailoverNotice(text)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        watcher?.start()
+    }
+
+    override fun onStop() {
+        watcher?.stop()
+        super.onStop()
     }
 
     /** singleTask: a shortcut or a share while the app is open lands here. */
@@ -212,7 +239,50 @@ class MainActivity : AppCompatActivity() {
             now.mode == AppMode.ON_PHONE && before.serverChanged(now) -> LocalServer.restart(this)
         }
         ModeShortcut.update(this, now)
-        if (now.origin().getOrNull() != origin || now.mode != before.mode) recreate() else renderStrip()
+        if (now.origin().getOrNull() != origin || now.mode != before.mode) {
+            recreate()
+        } else {
+            // The list changed around the server in use: failover counts afresh.
+            if (now.servers != before.servers) watcher?.reset()
+            renderStrip()
+        }
+    }
+
+    // --- failover between the servers in the list ---
+
+    private fun onFailoverStep(step: FailoverStep) {
+        if (isFinishing || isDestroyed) return
+        when (step) {
+            is FailoverStep.SwitchTo -> {
+                val list = store.load().servers
+                if (step.index !in list.entries.indices) return
+                FailoverNotices.announce(this, step.event)
+                store.saveServers(list.use(step.index))
+                // The new server's start page, not the path that was open:
+                // a note's address on one server means nothing on another.
+                pendingPath = null
+                intent.removeExtra(EXTRA_PATH)
+                intent.putExtra(EXTRA_NOTICE, FailoverNotices.text(this, step.event))
+                recreate()
+            }
+            is FailoverStep.NoneReachable -> {
+                loaded = false
+                val o = origin ?: return
+                showProblem(getString(R.string.cannot_reach, o.toString()), getString(R.string.failover_still_trying), retry = true)
+                step.event?.let {
+                    FailoverNotices.announce(this, it)
+                    showFailoverNotice(FailoverNotices.text(this, it))
+                }
+            }
+            FailoverStep.Recovered -> load()
+            FailoverStep.Wait, is FailoverStep.Probe -> Unit
+        }
+    }
+
+    private fun showFailoverNotice(text: String) {
+        Snackbar.make(findViewById(R.id.root), text, NOTICE_MS)
+            .setAction(R.string.failover_history) { startActivity(Intent(this, FailoverHistoryActivity::class.java)) }
+            .show()
     }
 
     // --- one tap between the two modes ---
@@ -254,6 +324,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        watcher?.close()
         unobserve?.invoke()
         bridge?.close()
         if (::web.isInitialized) {
@@ -302,6 +373,7 @@ class MainActivity : AppCompatActivity() {
             LocalServer.restart(this)
         } else {
             load()
+            watcher?.probeNow()
         }
     }
 
@@ -350,6 +422,11 @@ class MainActivity : AppCompatActivity() {
                 if (!request.isForMainFrame) return
                 loaded = false
                 showProblem(getString(R.string.cannot_reach, o.toString()), error.description?.toString(), retry = true)
+                // Not reaching the server counts towards failing over; an error
+                // page from the server itself never arrives here.
+                if (PageError.counts(error.errorCode)) {
+                    watcher?.pageFailed(PageError.reason(error.errorCode, error.description?.toString()))
+                }
             }
 
             @SuppressLint("WebViewClientOnReceivedSslError")
@@ -550,5 +627,11 @@ class MainActivity : AppCompatActivity() {
 
         /** ConfigStore.MODE_ON_PHONE or MODE_REMOTE: the mode to switch to. */
         const val EXTRA_MODE = "io.github.chinmay28.thoughtmesh.MODE"
+
+        /** A failover notice to show once the page is back (MainActivity's own recreate). */
+        private const val EXTRA_NOTICE = "io.github.chinmay28.thoughtmesh.NOTICE"
+
+        /** How long the failover notice stays up. */
+        private const val NOTICE_MS = 8_000
     }
 }

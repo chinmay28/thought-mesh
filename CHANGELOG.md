@@ -18,6 +18,19 @@ version; rename it to the version when cutting the release. Keep the format:
 - bullet points
 ```
 
+## v2026.12.25 — several servers with failover on Android
+
+- **Android: several servers, with automatic failover.** Settings → Servers
+  holds a list of Thought Mesh servers instead of one address — add, edit,
+  name, remove, reorder, and pick the one to use. While the app is open it
+  checks the server in use every 15 seconds; when it stops answering (twice
+  in a row), the app opens the first server further down the list that does,
+  says so on screen and in a notification, and records it in **Failover
+  history** (the last 20). If none answers it keeps trying all of them. It
+  never moves back by itself. Sharing text to Thought Mesh falls back the same
+  way, and says *not saved* if no server answers. An existing server address
+  becomes the list's only entry on update.
+
 ## v2026.12.24 — sync with another Thought Mesh
 
 - **Sync one Thought Mesh with another.** On the Sync page of either one, type

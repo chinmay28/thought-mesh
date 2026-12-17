@@ -21,7 +21,6 @@ import io.github.chinmay28.thoughtmesh.core.ModeChange
 import io.github.chinmay28.thoughtmesh.core.ModeSwitch
 import io.github.chinmay28.thoughtmesh.core.Origin
 import io.github.chinmay28.thoughtmesh.core.ServerState
-import kotlin.concurrent.thread
 
 /**
  * The app's own settings — which server, and how the one on the phone runs.
@@ -88,27 +87,18 @@ class SettingsActivity : AppCompatActivity() {
                     ModeChange.NeedsAddress -> {
                         setMode(target)
                         // A thin client with nowhere to go: ask where, now.
-                        listView.post { onDisplayPreferenceDialog(findPreference<EditTextPreference>(ConfigStore.KEY_ADDRESS)!!) }
+                        startActivity(Intent(requireContext(), ServersActivity::class.java).putExtra(ServersActivity.EXTRA_ADD, true))
                         true
                     }
                 }
             }
 
-            findPreference<EditTextPreference>(ConfigStore.KEY_ADDRESS)!!.apply {
-                setOnBindEditTextListener { it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI }
-                setOnPreferenceChangeListener { pref, v ->
-                    Origin.parse(v as String).fold(
-                        onSuccess = { o ->
-                            // Stored the way it will be read back: the origin, spelled out.
-                            (pref as EditTextPreference).text = o.toString()
-                            false
-                        },
-                        onFailure = { message(it.message ?: "That is not an address."); false },
-                    )
-                }
+            findPreference<Preference>(KEY_SERVERS)!!.setOnPreferenceClickListener {
+                startActivity(Intent(requireContext(), ServersActivity::class.java)); true
             }
-
-            findPreference<Preference>("find_servers")!!.setOnPreferenceClickListener { discover(); true }
+            findPreference<Preference>("failover_history")!!.setOnPreferenceClickListener {
+                startActivity(Intent(requireContext(), FailoverHistoryActivity::class.java)); true
+            }
 
             findPreference<EditTextPreference>(ConfigStore.KEY_PORT)!!.apply {
                 if (text == null) text = Origin.DEFAULT_PORT.toString()
@@ -165,6 +155,11 @@ class SettingsActivity : AppCompatActivity() {
 
         override fun onStart() {
             super.onStart()
+            // Back from the list: say what it holds now.
+            val list = store.load().servers
+            findPreference<Preference>(KEY_SERVERS)!!.summary = list.current?.let {
+                if (list.size == 1) it.label else getString(R.string.pref_servers_summary_many, it.label, list.size)
+            } ?: getString(R.string.pref_servers_none)
             val status = findPreference<Preference>("server_status")!!
             unobserve = LocalServer.observe { s ->
                 activity?.runOnUiThread { status.summary = describe(s) }
@@ -190,27 +185,6 @@ class SettingsActivity : AppCompatActivity() {
             val phone = mode == AppMode.ON_PHONE
             findPreference<PreferenceCategory>("cat_remote")!!.isVisible = !phone
             findPreference<PreferenceCategory>("cat_phone")!!.isVisible = phone
-        }
-
-        private fun discover() {
-            val ctx = requireContext()
-            val waiting = AlertDialog.Builder(ctx).setMessage(R.string.setup_finding).show()
-            thread(name = "thoughtmesh-discovery") {
-                val servers = LanDiscovery.find(ctx)
-                activity?.runOnUiThread {
-                    waiting.dismiss()
-                    if (servers.isEmpty()) {
-                        message(getString(R.string.setup_found_none))
-                        return@runOnUiThread
-                    }
-                    AlertDialog.Builder(ctx)
-                        .setTitle(R.string.pref_find)
-                        .setItems(servers.map { "${it.name}\n${it.origin}" }.toTypedArray()) { _, i ->
-                            findPreference<EditTextPreference>(ConfigStore.KEY_ADDRESS)!!.text = servers[i].origin.toString()
-                        }
-                        .show()
-                }
-            }
         }
 
         private fun showLog() {
@@ -239,6 +213,7 @@ class SettingsActivity : AppCompatActivity() {
 
         private companion object {
             const val KEY_RUN_ON_PHONE = "run_on_phone"
+            const val KEY_SERVERS = "servers_list"
         }
     }
 }
