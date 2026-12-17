@@ -18,7 +18,7 @@ version; rename it to the version when cutting the release. Keep the format:
 - bullet points
 ```
 
-## Unreleased
+## v2026.12.25 — several servers with failover on Android
 
 - **Android: several servers, with automatic failover.** Settings → Servers
   holds a list of Thought Mesh servers instead of one address — add, edit,
