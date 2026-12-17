@@ -1,6 +1,7 @@
 package io.github.chinmay28.thoughtmesh.core
 
 import org.json.JSONObject
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -10,6 +11,7 @@ class BridgeTest {
     fun parsesEachMessage() {
         assertEquals(BridgeRequest.Hello(1), BridgeRequest.parse("""{"t":"hello","re":1}""").getOrThrow())
         assertEquals(BridgeRequest.OpenSettings(0), BridgeRequest.parse("""{"t":"settings"}""").getOrThrow())
+        assertEquals(BridgeRequest.SettingsShown(8), BridgeRequest.parse("""{"t":"settings_shown","re":8}""").getOrThrow())
         assertEquals(
             BridgeRequest.Begin(2, "a.pdf", "application/pdf", 10, TransferAction.SAVE),
             BridgeRequest.parse("""{"t":"begin","re":2,"name":"a.pdf","mime":"application/pdf","size":10,"action":"save"}""").getOrThrow(),
@@ -49,5 +51,18 @@ class BridgeTest {
         assertEquals(false, err.getBoolean("ok"))
         assertEquals("no", err.getString("error"))
         assertEquals(true, err.getBoolean("cancelled"))
+    }
+
+    @Test
+    fun theScriptSendsOnlyWhatTheAppReads() {
+        // The page's side of the contract: every message type the bridge
+        // script sends is one parse() knows, and the settings handshake is
+        // offered to the page as settingsShown().
+        val js = File("../app/src/main/assets/thoughtmesh-bridge.js").readText()
+        val sent = Regex("""\bt: '([a-z_]+)'""").findAll(js).map { it.groupValues[1] }.toSet()
+        val known = setOf("hello", "settings", "settings_shown", "begin", "chunk", "end", "abort", "share", "fetch")
+        assertTrue("unknown types in the script: ${sent - known}", known.containsAll(sent))
+        assertTrue(sent.containsAll(setOf("settings", "settings_shown")))
+        assertTrue(js.contains("settingsShown: function () { return call({ t: 'settings_shown' }) }"))
     }
 }

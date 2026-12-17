@@ -26,6 +26,12 @@ sealed class BridgeRequest {
     /** Open the app's own settings. */
     data class OpenSettings(override val re: Int) : BridgeRequest()
 
+    /**
+     * The page is showing its own button to the app's settings, so the app
+     * need not draw one over it (see [SettingsFallback]).
+     */
+    data class SettingsShown(override val re: Int) : BridgeRequest()
+
     /** A file is coming: [size] bytes, to be saved to Downloads or staged for sharing. */
     data class Begin(
         override val re: Int,
@@ -60,6 +66,7 @@ sealed class BridgeRequest {
             when (val t = m.optString("t")) {
                 "hello" -> Hello(re)
                 "settings" -> OpenSettings(re)
+                "settings_shown" -> SettingsShown(re)
                 "begin" -> Begin(
                     re,
                     name = m.optString("name"),

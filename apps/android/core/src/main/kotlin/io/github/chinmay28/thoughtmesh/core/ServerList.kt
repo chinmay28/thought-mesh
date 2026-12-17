@@ -15,7 +15,7 @@ data class ServerEntry(val address: String, val name: String = "") {
     /** What the app calls it: the name, else the address. */
     val label: String get() = name.trim().ifEmpty { address }
 
-    /** What the strip above the page calls it: the name, else the host. */
+    /** What Settings and the switch shortcut call it: the name, else the host. */
     val shortLabel: String get() = name.trim().ifEmpty { origin?.host ?: address }
 }
 

@@ -4,143 +4,114 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent">
 
-    <!-- The page below a one-line strip: which Thought Mesh this is, and one
-         tap to the other (core/OneTapSwitch decides what that tap does). -->
-    <LinearLayout
+    <!-- The page fills the screen below the status bar; which Thought Mesh it
+         is, and the switch to the other, are in Settings. -->
+    <FrameLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:layout_height="match_parent">
 
-        <LinearLayout
-            android:id="@+id/mode_strip"
+        <WebView
+            android:id="@+id/web"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@color/thoughtmesh_surface"
-            android:gravity="center_vertical"
-            android:minHeight="32dp"
-            android:orientation="horizontal"
-            android:paddingStart="14dp"
-            android:paddingEnd="4dp">
+            android:layout_height="match_parent"
+            android:visibility="invisible" />
 
-            <TextView
-                android:id="@+id/mode_label"
-                android:layout_width="0dp"
+        <!-- Starting, unreachable, failed: anything that is not Thought Mesh itself. -->
+        <ScrollView
+            android:id="@+id/status"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="monospace"
-                android:singleLine="true"
-                android:textColor="@color/thoughtmesh_muted"
-                android:textSize="12sp" />
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="28dp">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/mode_switch"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:text="@string/strip_switch"
-                android:textColor="@color/thoughtmesh_text"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+                <ImageView
+                    android:layout_width="72dp"
+                    android:layout_height="72dp"
+                    android:layout_marginBottom="16dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/thoughtmesh_logo" />
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="@color/thoughtmesh_border" />
+                <ProgressBar
+                    android:id="@+id/status_progress"
+                    style="?android:attr/progressBarStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:indeterminateTint="@color/thoughtmesh_accent" />
 
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1">
+                <TextView
+                    android:id="@+id/status_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:gravity="center"
+                    android:textColor="@color/thoughtmesh_text"
+                    android:textSize="15sp" />
 
-            <WebView
-                android:id="@+id/web"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:visibility="invisible" />
-
-            <!-- Starting, unreachable, failed: anything that is not Thought Mesh itself. -->
-            <ScrollView
-                android:id="@+id/status"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:fillViewport="true">
-
-                <LinearLayout
+                <TextView
+                    android:id="@+id/status_detail"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:orientation="vertical"
-                    android:padding="28dp">
+                    android:layout_marginTop="12dp"
+                    android:fontFamily="monospace"
+                    android:textColor="@color/thoughtmesh_muted"
+                    android:textIsSelectable="true"
+                    android:textSize="11sp"
+                    android:visibility="gone" />
 
-                    <ImageView
-                        android:layout_width="72dp"
-                        android:layout_height="72dp"
-                        android:layout_marginBottom="16dp"
-                        android:contentDescription="@null"
-                        android:src="@drawable/thoughtmesh_logo" />
+                <LinearLayout
+                    android:id="@+id/status_buttons"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
 
-                    <ProgressBar
-                        android:id="@+id/status_progress"
-                        style="?android:attr/progressBarStyle"
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/retry"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginBottom="16dp"
-                        android:indeterminateTint="@color/thoughtmesh_accent" />
+                        android:layout_marginEnd="12dp"
+                        android:text="@string/retry" />
 
-                    <TextView
-                        android:id="@+id/status_text"
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/settings"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:fontFamily="monospace"
-                        android:gravity="center"
-                        android:textColor="@color/thoughtmesh_text"
-                        android:textSize="15sp" />
-
-                    <TextView
-                        android:id="@+id/status_detail"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:fontFamily="monospace"
-                        android:textColor="@color/thoughtmesh_muted"
-                        android:textIsSelectable="true"
-                        android:textSize="11sp"
-                        android:visibility="gone" />
-
-                    <LinearLayout
-                        android:id="@+id/status_buttons"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="20dp"
-                        android:orientation="horizontal"
-                        android:visibility="gone">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/retry"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="12dp"
-                            android:text="@string/retry" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/settings"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/open_settings" />
-                    </LinearLayout>
+                        android:text="@string/open_settings" />
                 </LinearLayout>
-            </ScrollView>
-        </FrameLayout>
-    </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- The app's own way into Settings, over a page that has none of
+             its own (a server older than the page's ⚙; core/SettingsFallback
+             decides). Small and translucent, in the page's header just
+             inside its developer mark (16 + 36 px from the edge): clear of
+             the brand on the left, and of the tab bar and the + at the
+             bottom. -->
+        <ImageButton
+            android:id="@+id/settings_fallback"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="14dp"
+            android:layout_marginEnd="64dp"
+            android:alpha="0.7"
+            android:background="@drawable/settings_fallback_bg"
+            android:contentDescription="@string/open_settings"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_settings"
+            android:tooltipText="@string/open_settings"
+            android:visibility="gone" />
+    </FrameLayout>
 
     <!-- Video gone full screen. -->
     <FrameLayout

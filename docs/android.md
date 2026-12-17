@@ -50,18 +50,23 @@ the graph, Today, Sync. On top of that:
   created if it isn't there yet). The note opens in the app afterwards. If
   someone else edits today's note at the same moment, their edit is kept and
   yours goes after it.
-- **Switch in one tap.** The thin strip above the page says which Thought
-  Mesh you are looking at — *On this phone* or the server's name — and
-  **Switch** goes to the other one. Nothing is moved or deleted: your list of
-  servers and the phone's vault both stay where they are, and the server on
-  the phone starts or stops as it does from Settings. With no server
-  remembered yet, Switch asks for one (Back leaves you on the phone). On a
-  phone that cannot run Thought Mesh there is nothing to switch to, so the
-  strip shows only the server.
+- **Switch in one tap.** The top of the app's Settings, *Where your notes
+  are*, says which Thought Mesh you are looking at — *On this phone* or the
+  server in use — and **Switch to this phone** / **Switch to *server*** goes
+  to the other one: Settings closes and the app opens it. Nothing is moved or
+  deleted: your list of servers and the phone's vault both stay where they
+  are, and the server on the phone starts or stops with the switch. With no
+  server remembered yet, the switch asks for one (Back leaves you on the
+  phone). On a phone that cannot run Thought Mesh there is nothing to switch
+  to, so only the server is named.
 - **Shortcuts.** Long-press the app icon for **Today**, **New note** (the
   composer, with the keyboard up), **Settings**, and **Switch to this phone**
   or **Switch to *server*** — whichever mode you are not in.
-- **App settings** is the ⚙ in the page's header, inside the app only.
+- **App settings** is the ⚙ in the page's header, inside the app only. A
+  server older than that ⚙ has none in its page, so there
+  the app puts a small, faint ⚙ of its own in the header instead. The
+  **Settings** shortcut on the app icon works whatever the server, and so
+  does the button on the screen shown when a server cannot be reached.
 - Links to other sites open in your browser — Dropbox's sign-in included.
 
 ## Several servers
@@ -146,7 +151,7 @@ the list's only entry; nothing else changes.
 
 | Setting | What it does |
 | --- | --- |
-| Run Thought Mesh on this phone | Switch between thin client and full stack; each keeps its own settings |
+| Where your notes are | This phone or the server in use, and one tap to switch to the other; each keeps its own settings |
 | Servers | The thin client's servers, in failover order, and the one in use |
 | Failover history | The last 20 automatic switches between servers |
 | Serve other devices on this network | Full stack: listen on every interface and answer the network search |

@@ -13,6 +13,12 @@ export interface ThoughtMeshApp {
   mode: 'remote' | 'on_phone';
   /** Opens the app's own settings screen (which server, the server on the phone). */
   openSettings(): Promise<unknown>;
+  /**
+   * Tells the app this page shows its own way into those settings, so the app
+   * draws no button of its own over the page (it does over a page that never
+   * says so — an older server's). Absent in apps older than the handshake.
+   */
+  settingsShown?(): Promise<unknown>;
 }
 
 declare global {

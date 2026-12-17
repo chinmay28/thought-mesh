@@ -17,8 +17,9 @@ sealed interface ModeChange {
 }
 
 /**
- * The one decision behind the mode switch in Settings, kept here so it is
- * the same wherever the switch is offered and can be tested without Android.
+ * Whether the app can go to a mode from where it is, kept here so it is the
+ * same wherever a switch is offered and can be tested without Android;
+ * [OneTapSwitch] is built on it.
  */
 object ModeSwitch {
     fun check(target: AppMode, config: AppConfig, canRunHere: Boolean): ModeChange = when (target) {
@@ -27,7 +28,7 @@ object ModeSwitch {
     }
 }
 
-/** What one tap on "Switch" (the strip above the page, or the launcher shortcut) does. */
+/** What one tap on "Switch to …" (at the top of Settings, or the launcher shortcut) does. */
 sealed interface SwitchAction {
     /** Save [to] as the mode and reopen the app in it. Each mode keeps its own settings. */
     data class Switch(val to: AppMode) : SwitchAction
@@ -48,7 +49,7 @@ sealed interface SwitchAction {
     data object Setup : SwitchAction
 }
 
-/** Where the app points, as the strip and the shortcut name it. */
+/** Where the app points, as Settings and the shortcut name it. */
 sealed interface Place {
     data object Phone : Place
 
@@ -60,8 +61,8 @@ sealed interface Place {
 }
 
 /**
- * The one-tap switch: what it does from each state, and what the strip above
- * the page and the dynamic launcher shortcut say.
+ * The one-tap switch: what it does from each state, and what the top of
+ * Settings and the dynamic launcher shortcut say.
  */
 object OneTapSwitch {
     /** The mode the other side of the switch is. */
@@ -78,11 +79,11 @@ object OneTapSwitch {
         }
     }
 
-    /** The strip's Switch button: whichever mode the app is not in. */
+    /** The switch in Settings and the shortcut: whichever mode the app is not in. */
     fun toggle(config: AppConfig, canRunHere: Boolean): SwitchAction =
         config.mode?.let { to(other(it), config, canRunHere) } ?: SwitchAction.Setup
 
-    /** What the strip says the app is showing; null before the first-run screen. */
+    /** What Settings says the app is showing; null before the first-run screen. */
     fun current(config: AppConfig): Place? = config.mode?.let { place(it, config) }
 
     /**

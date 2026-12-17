@@ -17,14 +17,20 @@ import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.SwitchPreferenceCompat
 import com.google.android.material.appbar.MaterialToolbar
 import io.github.chinmay28.thoughtmesh.core.AppMode
-import io.github.chinmay28.thoughtmesh.core.ModeChange
-import io.github.chinmay28.thoughtmesh.core.ModeSwitch
+import io.github.chinmay28.thoughtmesh.core.OneTapSwitch
 import io.github.chinmay28.thoughtmesh.core.Origin
+import io.github.chinmay28.thoughtmesh.core.Place
 import io.github.chinmay28.thoughtmesh.core.ServerState
 
 /**
  * The app's own settings — which server, and how the one on the phone runs.
  * Everything about the notes themselves is in Thought Mesh's web client.
+ *
+ * At the top: which Thought Mesh the app shows (this phone, or the server in
+ * use) and the one-tap switch to the other. That switch closes Settings and
+ * hands the change to MainActivity as [MainActivity.ACTION_SWITCH], exactly as
+ * the launcher shortcut does, so core/OneTapSwitch decides it in one place and
+ * it saves the mode and nothing else.
  *
  * Changes are saved as they are made; the main screen picks them up when it
  * comes back, restarting the server or reconnecting as needed.
@@ -69,28 +75,13 @@ class SettingsActivity : AppCompatActivity() {
             store = ConfigStore(requireContext())
             val canRunHere = LocalServer.available(requireContext())
 
-            // The mode itself lives under KEY_MODE, as ConfigStore reads it;
-            // the switch only shows it and writes it back.
-            val runOnPhone = findPreference<SwitchPreferenceCompat>(KEY_RUN_ON_PHONE)!!
-            runOnPhone.isChecked = store.load().mode == AppMode.ON_PHONE
-            runOnPhone.setOnPreferenceChangeListener { _, on ->
-                val target = if (on == true) AppMode.ON_PHONE else AppMode.REMOTE
-                when (ModeSwitch.check(target, store.load(), canRunHere)) {
-                    ModeChange.Unavailable -> {
-                        message(getString(R.string.setup_phone_unavailable))
-                        false
-                    }
-                    ModeChange.Apply -> {
-                        setMode(target)
-                        true
-                    }
-                    ModeChange.NeedsAddress -> {
-                        setMode(target)
-                        // A thin client with nowhere to go: ask where, now.
-                        startActivity(Intent(requireContext(), ServersActivity::class.java).putExtra(ServersActivity.EXTRA_ADD, true))
-                        true
-                    }
-                }
+            findPreference<Preference>(KEY_SWITCH)!!.setOnPreferenceClickListener {
+                val mode = store.load().mode ?: return@setOnPreferenceClickListener true
+                // Settings closes and the app shows the new mode (or asks
+                // for a server first, with none remembered).
+                startActivity(ModeShortcut.switchIntent(requireContext(), OneTapSwitch.other(mode)))
+                requireActivity().finish()
+                true
             }
 
             findPreference<Preference>(KEY_SERVERS)!!.setOnPreferenceClickListener {
@@ -148,13 +139,9 @@ class SettingsActivity : AppCompatActivity() {
             listView.clipToPadding = false
         }
 
-        private fun setMode(m: AppMode) {
-            preferenceManager.sharedPreferences!!.edit().putString(ConfigStore.KEY_MODE, ConfigStore.modeValue(m)).apply()
-            showFor(m)
-        }
-
-        override fun onStart() {
+            override fun onStart() {
             super.onStart()
+            renderConnection()
             // Back from the list: say what it holds now.
             val list = store.load().servers
             findPreference<Preference>(KEY_SERVERS)!!.summary = list.current?.let {
@@ -170,6 +157,28 @@ class SettingsActivity : AppCompatActivity() {
             unobserve?.invoke()
             unobserve = null
             super.onStop()
+        }
+
+        /** The top section: where the app is, and where one tap would take it. */
+        private fun renderConnection() {
+            val config = store.load()
+            val current = findPreference<Preference>(KEY_CURRENT)!!
+            if (config.mode == AppMode.ON_PHONE) {
+                current.title = getString(R.string.where_on_phone)
+                current.summary = getString(R.string.pref_where_phone_summary)
+            } else {
+                current.title = getString(R.string.pref_where_remote)
+                current.summary = ModeShortcut.currentLabel(requireContext(), config)
+            }
+            val switch = findPreference<Preference>(KEY_SWITCH)!!
+            val to = OneTapSwitch.target(config, LocalServer.available(requireContext()))
+            switch.isVisible = to != null
+            if (to != null) {
+                switch.title = ModeShortcut.switchLabel(requireContext(), to)
+                switch.summary = getString(
+                    if (to == Place.Phone) R.string.pref_switch_to_phone_summary else R.string.pref_switch_to_server_summary,
+                )
+            }
         }
 
         private fun describe(s: ServerState): String = when {
@@ -212,7 +221,8 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         private companion object {
-            const val KEY_RUN_ON_PHONE = "run_on_phone"
+            const val KEY_CURRENT = "connection_current"
+            const val KEY_SWITCH = "connection_switch"
             const val KEY_SERVERS = "servers_list"
         }
     }
