@@ -18,7 +18,7 @@ version; rename it to the version when cutting the release. Keep the format:
 - bullet points
 ```
 
-## Unreleased
+## v2026.12.26 — Settings instead of the strip
 
 - **Android: the strip above the page is gone; its job is in Settings.** The
   page now fills the screen. Which Thought Mesh the app shows — this phone,
