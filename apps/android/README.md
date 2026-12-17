@@ -167,16 +167,27 @@ declares and every variable one `hostenv` reads.
   today's note is created as `/today` creates it, and a 409 on the save reads
   it again rather than overwriting an edit made meanwhile. On the phone's own
   server, the server is started first. The note then opens in the app.
-- **One tap between the modes** (`core/OneTapSwitch`, `ModeShortcut`). A
-  one-line strip above the web view names the current mode — *On this phone*
-  or the server's host — with **Switch**; a dynamic launcher shortcut
-  ("Switch to this phone" / "Switch to *host*", `ACTION_SWITCH` carrying the
-  target mode, so a stale pinned copy is a no-op) does the same. A switch
+- **One tap between the modes** (`core/OneTapSwitch`, `ModeShortcut`). The
+  first section of Settings (*Where your notes are*) names the current mode —
+  *On this phone* or the server in use — with "Switch to this phone" /
+  "Switch to *host*"; a dynamic launcher shortcut does the same. Both send
+  `MainActivity.ACTION_SWITCH` carrying the target mode (so a stale pinned
+  copy is a no-op), and Settings closes as it sends it. Nothing of the app's
+  sits above the web view; the page has the whole screen. A switch
   saves only the mode and goes through the path Settings takes (server on the
   phone started or stopped, page reopened); the remembered server list and the
   one in use are kept as they are on the phone. With no server remembered it
   opens the setup screen for the address only, saving nothing until it
   succeeds. `OneTapSwitchTest` covers every state.
+- **Settings is always reachable**: the page's ⚙, the static Settings
+  launcher shortcut, the status screen's button, and — over a page with no ⚙
+  of its own (a server older than it) — a small translucent button the app
+  draws in the page's header, just inside the developer mark. The page's ⚙
+  calls `settingsShown()` over the bridge when it mounts — it sits in the app
+  shell's header (`AppLayout`), on every route, and mounts once per load; `core/SettingsFallback`
+  (tested) shows the app's button only once a page has finished loading
+  without saying so, after a 1.5 s grace, and never over the status
+  screen. A new page load starts the question afresh.
 - **Launcher shortcuts**: Today (`/today`), New note (`/?new=1`, the composer
   the web's "+" opens) and Settings, plus the dynamic switch above. `MainActivity.EXTRA_PATH` takes a path,
   never an address: `core/AppLinks.safe` keeps it to one on the configured
@@ -209,12 +220,14 @@ like are refused.
 `assets/thoughtmesh-bridge.js` and the `ThoughtMeshAndroid` object are given
 to the origin alone (`addDocumentStartJavaScript` and `addWebMessageListener`
 with that origin as the only rule). Messages are `core/Bridge.kt`: `hello`,
-`settings`, and the chunked file transfer (`begin`/`chunk`/`end`, `fetch`,
+`settings`, `settings_shown` (the page's ⚙ is on screen), and the chunked file transfer (`begin`/`chunk`/`end`, `fetch`,
 `share`) whose limits `core/Transfers.kt` enforces. The script defines
 `window.thoughtmeshApp`, which is how the web client knows to show its ⚙
 **App settings** button (`apps/web/src/lib/nativeApp.ts`, tested in
-`AppSettingsButton.test.tsx`); a browser has no such object and sees no
-change.
+`AppSettingsButton.test.tsx`), which calls `settingsShown()` when it mounts
+if the app offers it; a browser has no such object and sees no change.
+`BridgeTest` reads the script and checks every message type it sends is one
+`BridgeRequest.parse` knows.
 
 ## Icons
 
@@ -237,7 +250,7 @@ badge PNGs are copies of `apps/web/public/dev-badge*.png`.
 ```
 apps/android/
 ├── core/   plain Kotlin, JVM-tested, no Android:
-│           Origin, NavigationPolicy, AppConfig, ServerList, ModeSwitch (+ OneTapSwitch),
+│           Origin, NavigationPolicy, AppConfig, ServerList, ModeSwitch (+ OneTapSwitch), SettingsFallback,
 │           Failover (+ WriteTarget), FailoverJournal, ServerProbe (+ Reasons, PageError), ServerLaunch
 │           (+ DnsList, MachineName), ServerSupervisor (+ RestartPolicy,
 │           StaleServers), Health, AppLinks, Capture (+ SharedText, Journal),

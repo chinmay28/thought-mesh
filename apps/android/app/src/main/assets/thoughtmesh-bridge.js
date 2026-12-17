@@ -14,7 +14,11 @@
      way, then the app opens the phone's share sheet.
 
    It also says the page is inside the app, as window.thoughtmeshApp, so the
-   page can offer the app's own settings (apps/web/src/lib/nativeApp.ts). Nothing here runs on any other site. */
+   page can offer the app's own settings (apps/web/src/lib/nativeApp.ts); the
+   page's settings button calls settingsShown() when it appears, and a page
+   that never does (a server older than that button) gets the app's own small
+   button over it instead (core/SettingsFallback.kt). Nothing here runs on any
+   other site. */
 (function () {
   'use strict'
   if (window.thoughtmeshApp) return
@@ -139,5 +143,7 @@
     // "remote": Thought Mesh is on another machine; "on_phone": it is this phone.
     mode: "__THOUGHTMESH_MODE__",
     openSettings: function () { return call({ t: 'settings' }) },
+    // "My settings button is on screen": the app then draws none of its own.
+    settingsShown: function () { return call({ t: 'settings_shown' }) },
   })
 })()

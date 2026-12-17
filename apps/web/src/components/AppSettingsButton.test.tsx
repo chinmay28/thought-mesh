@@ -25,6 +25,26 @@ describe('AppSettingsButton', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it('tells the app it is showing, once, inside the Android app', () => {
+    const settingsShown = vi.fn(() => Promise.resolve({}));
+    window.thoughtmeshApp = {
+      platform: 'android',
+      mode: 'remote',
+      openSettings: vi.fn(() => Promise.resolve({})),
+      settingsShown,
+    };
+    const { rerender } = render(<AppSettingsButton />);
+    rerender(<AppSettingsButton />);
+    expect(screen.getByRole('button', { name: 'App settings' })).toBeInTheDocument();
+    expect(settingsShown).toHaveBeenCalledTimes(1);
+  });
+
+  it('still works in an app too old to be told', () => {
+    window.thoughtmeshApp = { platform: 'android', mode: 'remote', openSettings: vi.fn(() => Promise.resolve({})) };
+    render(<AppSettingsButton />);
+    expect(screen.getByRole('button', { name: 'App settings' })).toBeInTheDocument();
+  });
+
   it('opens the app settings inside the Android app', async () => {
     const openSettings = vi.fn(() => Promise.resolve({}));
     window.thoughtmeshApp = { platform: 'android', mode: 'on_phone', openSettings };

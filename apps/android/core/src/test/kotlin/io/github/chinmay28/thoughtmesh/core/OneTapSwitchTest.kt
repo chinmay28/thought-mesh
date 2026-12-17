@@ -44,7 +44,7 @@ class OneTapSwitchTest {
     }
 
     @Test
-    fun theStripNamesWhereItIsAndWhereItGoes() {
+    fun itNamesWhereItIsAndWhereItGoes() {
         assertEquals(Place.Phone, OneTapSwitch.current(phone))
         assertEquals(Place.Server("pi.local"), OneTapSwitch.target(phone, canRunHere = true))
         assertEquals(Place.Server("notes.example.com"), OneTapSwitch.current(remote))
@@ -86,7 +86,7 @@ class OneTapSwitchTest {
     }
 
     @Test
-    fun theStripNamesTheServerInUseByItsName() {
+    fun itNamesTheServerInUseByItsName() {
         val list = ServerList.of("pi.local", "nas.local").edit(1, "nas.local", "NAS").getOrThrow()
         assertEquals(Place.Server("pi.local"), OneTapSwitch.current(AppConfig(mode = AppMode.REMOTE, servers = list)))
         assertEquals(Place.Server("NAS"), OneTapSwitch.current(AppConfig(mode = AppMode.REMOTE, servers = list.use(1))))

@@ -35,14 +35,16 @@ import java.util.concurrent.Executors
  * sees neither. The script is what makes a page's `<a download>` (a blob:
  * download) and navigator.share() work in a web view — Thought Mesh's page
  * uses neither today, and both work the day it does — and what tells the page
- * it is in the app (`window.thoughtmeshApp`, the header's ⚙); see
- * [BridgeRequest].
+ * it is in the app (`window.thoughtmeshApp`, the header's ⚙, which says it is
+ * there with `settingsShown()` so the app draws no button of its own over
+ * it); see [BridgeRequest].
  */
 class PageBridge(
     private val activity: AppCompatActivity,
     private val origin: Origin,
     private val mode: AppMode,
     private val onOpenSettings: () -> Unit,
+    private val onSettingsShown: () -> Unit,
 ) : WebViewCompat.WebMessageListener {
 
     private val main = Handler(Looper.getMainLooper())
@@ -102,6 +104,10 @@ class PageBridge(
             is BridgeRequest.Hello -> reply(BridgeReply.ok(request.re, "platform" to "android", "mode" to ConfigStore.modeValue(mode), "version" to BuildConfig.VERSION_NAME))
             is BridgeRequest.OpenSettings -> {
                 onOpenSettings()
+                reply(BridgeReply.ok(request.re))
+            }
+            is BridgeRequest.SettingsShown -> {
+                main.post(onSettingsShown)
                 reply(BridgeReply.ok(request.re))
             }
             is BridgeRequest.Fetch -> {

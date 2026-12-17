@@ -1,12 +1,21 @@
+import { useEffect } from 'react';
 import { nativeApp } from '../lib/nativeApp.ts';
 
 /**
  * A ⚙ in the header that opens the Android app's own settings — which server
- * it shows, and how the one on the phone runs. Rendered only inside the app;
- * a browser has no such settings and sees nothing here.
+ * it shows, the switch between it and the phone, and how the one on the phone
+ * runs. Rendered only inside the app; a browser has no such settings and sees
+ * nothing here.
+ *
+ * On mounting it tells the app it is there (`settingsShown`), so the app does
+ * not draw its own settings button over the page; an app too old to ask is
+ * left alone.
  */
 export function AppSettingsButton() {
   const app = nativeApp();
+  useEffect(() => {
+    app?.settingsShown?.().catch(() => {});
+  }, [app]);
   if (!app) return null;
   return (
     <button

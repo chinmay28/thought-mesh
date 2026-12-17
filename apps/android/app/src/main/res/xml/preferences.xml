@@ -3,20 +3,25 @@
      gutter is kept for icons that none of them has. -->
 <PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
 
+    <!-- First: which Thought Mesh the app shows, and one tap to the other
+         (what used to be a strip above the page). Neither row is persisted:
+         SettingsActivity fills them in from ConfigStore, and the switch goes
+         through MainActivity.ACTION_SWITCH, which core/OneTapSwitch decides. -->
     <PreferenceCategory
         app:iconSpaceReserved="false"
-        app:title="@string/pref_cat_mode">
-        <!-- One tap between thin client and full stack. Not persisted itself:
-             SettingsActivity writes the "mode" key that ConfigStore reads, so
-             there is still one place the mode is kept. -->
-        <SwitchPreferenceCompat
+        app:key="cat_connection"
+        app:title="@string/pref_cat_connection">
+        <Preference
             app:iconSpaceReserved="false"
-            app:key="run_on_phone"
+            app:key="connection_current"
             app:persistent="false"
-            app:singleLineTitle="false"
-            app:summaryOff="@string/pref_mode_summary_remote"
-            app:summaryOn="@string/pref_mode_summary_phone"
-            app:title="@string/pref_mode_switch" />
+            app:selectable="false"
+            app:singleLineTitle="false" />
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="connection_switch"
+            app:persistent="false"
+            app:singleLineTitle="false" />
     </PreferenceCategory>
 
     <PreferenceCategory

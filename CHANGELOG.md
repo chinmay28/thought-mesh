@@ -18,6 +18,20 @@ version; rename it to the version when cutting the release. Keep the format:
 - bullet points
 ```
 
+## v2026.12.26 — Settings instead of the strip
+
+- **Android: the strip above the page is gone; its job is in Settings.** The
+  page now fills the screen. Which Thought Mesh the app shows — this phone,
+  or the server in use — and the one-tap **Switch to this phone** /
+  **Switch to *server*** are the first section of the app's Settings
+  (*Where your notes are*), next to **Servers**; switching closes Settings
+  and opens the other one, and still moves nothing. The launcher shortcuts
+  (including **Settings** and the switch) are unchanged. Against a server
+  whose page has no ⚙ of its own (one older than that button), the app shows
+  a small settings button in the page's header, so Settings is always one
+  tap away; a newer page tells the app it has its ⚙ and gets nothing drawn
+  over it.
+
 ## v2026.12.25 — several servers with failover on Android
 
 - **Android: several servers, with automatic failover.** Settings → Servers

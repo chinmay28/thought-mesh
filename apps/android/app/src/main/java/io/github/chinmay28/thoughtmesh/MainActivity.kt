@@ -47,6 +47,7 @@ import io.github.chinmay28.thoughtmesh.core.OneTapSwitch
 import io.github.chinmay28.thoughtmesh.core.Origin
 import io.github.chinmay28.thoughtmesh.core.PageError
 import io.github.chinmay28.thoughtmesh.core.ServerState
+import io.github.chinmay28.thoughtmesh.core.SettingsFallback
 import io.github.chinmay28.thoughtmesh.core.SwitchAction
 
 /**
@@ -64,11 +65,16 @@ import io.github.chinmay28.thoughtmesh.core.SwitchAction
  * only ever a path, kept to one by core/AppLinks, joined to the configured
  * origin — an intent cannot point the web view anywhere else.
  *
- * A strip above the page names the Thought Mesh it shows — "On this phone" or
- * the server's host — with a Switch button to the other one; [ACTION_SWITCH]
- * (the dynamic launcher shortcut, see ModeShortcut) does the same. Both ask
- * core/OneTapSwitch, and a switch changes only the saved mode, so each mode's
- * settings and data stay exactly where they were.
+ * The page fills the screen: nothing of the app's sits above it. Which
+ * Thought Mesh it is, and the one-tap switch to the other, are at the top of
+ * Settings; that switch and the dynamic launcher shortcut (see ModeShortcut)
+ * both arrive here as [ACTION_SWITCH]. Both ask core/OneTapSwitch, and a
+ * switch changes only the saved mode, so each mode's settings and data stay
+ * exactly where they were.
+ *
+ * Settings is reached from the page's own ⚙, the launcher shortcut, or the
+ * status screen; over a page with no ⚙ (a server older than it) the app draws
+ * a small settings button of its own — core/SettingsFallback decides.
  *
  * Connected to a server, a [FailoverWatcher] looks at it every 15 seconds
  * while the app is on screen; when it stops answering, the next server in
@@ -87,11 +93,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusProgress: ProgressBar
     private lateinit var statusButtons: LinearLayout
     private lateinit var fullscreen: FrameLayout
+    private lateinit var settingsFallback: View
 
     private var bridge: PageBridge? = null
     private var watcher: FailoverWatcher? = null
     private var unobserve: (() -> Unit)? = null
     private var loaded = false
+
+    /** The page on screen has finished loading (reset as each one starts). */
+    private var pageFinished = false
+
+    /** The page on screen said it shows its own settings button. */
+    private var pageHasSettings = false
+    private val renderFallback = Runnable { renderSettingsFallback() }
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var pendingFiles: ValueCallback<Array<Uri>>? = null
@@ -147,10 +161,8 @@ class MainActivity : AppCompatActivity() {
         fullscreen = findViewById(R.id.fullscreen)
         findViewById<View>(R.id.retry).setOnClickListener { retry() }
         findViewById<View>(R.id.settings).setOnClickListener { openSettings() }
-        findViewById<View>(R.id.mode_switch).setOnClickListener {
-            perform(OneTapSwitch.toggle(store.load(), LocalServer.available(this)))
-        }
-        renderStrip()
+        settingsFallback = findViewById(R.id.settings_fallback)
+        settingsFallback.setOnClickListener { openSettings() }
 
         // The page lays itself out for the screen it is given; the bars and
         // the keyboard are kept out of it here.
@@ -244,7 +256,6 @@ class MainActivity : AppCompatActivity() {
         } else {
             // The list changed around the server in use: failover counts afresh.
             if (now.servers != before.servers) watcher?.reset()
-            renderStrip()
         }
     }
 
@@ -315,17 +326,34 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderStrip() {
-        findViewById<TextView>(R.id.mode_label).text = ModeShortcut.currentLabel(this, config)
-        val button = findViewById<View>(R.id.mode_switch)
-        val to = OneTapSwitch.target(config, LocalServer.available(this))
-        button.visibility = if (to == null) View.GONE else View.VISIBLE
-        button.contentDescription = to?.let { ModeShortcut.switchLabel(this, it) }
+    // --- the way into Settings over a page without one ---
+
+    /** The page's ⚙ announced itself: nothing of the app's goes over it. */
+    private fun onPageSettingsShown() {
+        pageHasSettings = true
+        renderSettingsFallback()
+    }
+
+    private fun renderSettingsFallback() {
+        if (!::settingsFallback.isInitialized) return
+        val pageLoaded = pageFinished && loaded && statusPanel.visibility != View.VISIBLE
+        settingsFallback.visibility = if (SettingsFallback.show(pageLoaded, pageHasSettings)) View.VISIBLE else View.GONE
+    }
+
+    /**
+     * Shown only after a moment: the page's ⚙ announces itself as it mounts,
+     * which can land just after the page reports finished, and a button that
+     * flashes up and vanishes on every load would be worse than none.
+     */
+    private fun renderSettingsFallbackSoon() {
+        web.removeCallbacks(renderFallback)
+        web.postDelayed(renderFallback, FALLBACK_GRACE_MS)
     }
 
     override fun onDestroy() {
         watcher?.close()
         unobserve?.invoke()
+        if (::web.isInitialized) web.removeCallbacks(renderFallback)
         bridge?.close()
         if (::web.isInitialized) {
             (web.parent as? ViewGroup)?.removeView(web)
@@ -401,19 +429,24 @@ class MainActivity : AppCompatActivity() {
         // Says which app and build is asking, in the server's request log.
         web.settings.userAgentString = web.settings.userAgentString + " ThoughtMeshApp/" + BuildConfig.VERSION_NAME
 
-        bridge = PageBridge(this, o, config.mode ?: AppMode.REMOTE, ::openSettings).also { it.install(web) }
+        bridge = PageBridge(this, o, config.mode ?: AppMode.REMOTE, ::openSettings, ::onPageSettingsShown).also { it.install(web) }
 
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                 route(request.url.toString())
 
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                // A new document: whether it has a ⚙ is for it to say afresh.
+                pageFinished = false
+                pageHasSettings = false
+                renderSettingsFallback()
                 bridge?.onPageStarted(view, url)
             }
 
             override fun onPageFinished(view: WebView, url: String) {
                 if (o.contains(url) && statusButtons.visibility != View.VISIBLE) {
                     loaded = true
+                    pageFinished = true
                     hideStatus()
                 }
             }
@@ -600,6 +633,7 @@ class MainActivity : AppCompatActivity() {
         statusText.text = text
         statusDetail.visibility = View.GONE
         statusButtons.visibility = View.GONE
+        renderSettingsFallback()
     }
 
     private fun showProblem(text: String, detail: String?, retry: Boolean) {
@@ -611,11 +645,13 @@ class MainActivity : AppCompatActivity() {
         statusButtons.visibility = View.VISIBLE
         findViewById<View>(R.id.retry).visibility = if (retry) View.VISIBLE else View.GONE
         if (::web.isInitialized) web.visibility = View.INVISIBLE
+        renderSettingsFallback()
     }
 
     private fun hideStatus() {
         statusPanel.visibility = View.GONE
         web.visibility = View.VISIBLE
+        renderSettingsFallbackSoon()
     }
 
     companion object {
@@ -633,5 +669,8 @@ class MainActivity : AppCompatActivity() {
 
         /** How long the failover notice stays up. */
         private const val NOTICE_MS = 8_000
+
+        /** How long a finished page has to announce its own ⚙ before the app draws one. */
+        private const val FALLBACK_GRACE_MS = 1_500L
     }
 }

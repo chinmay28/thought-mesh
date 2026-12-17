@@ -424,10 +424,16 @@ client embedded, packaged as `lib/arm64-v8a/libthoughtmesh.so`). Design in
   default, never on a loopback bind). `core/ServerLaunch.kt` must only pass
   flags `cmd/thoughtmesh` declares; a test checks, and the discovery constants
   are checked against the Go source the same way.
-- **Switching modes is one tap and moves no data** (the strip above the page,
-  the dynamic launcher shortcut). `core/OneTapSwitch` decides every switch;
+- **Switching modes is one tap and moves no data** (the switch at the top of
+  Settings, the dynamic launcher shortcut; both arrive as
+  `MainActivity.ACTION_SWITCH`). `core/OneTapSwitch` decides every switch;
   it changes only the saved mode, and the phone's vault and the remembered
-  server list (with the one in use) are both kept.
+  server list (with the one in use) are both kept. Nothing of the app's sits
+  above the page: Settings stays reachable in every mode and against every
+  server through the page's ⚙, the static Settings launcher shortcut, the
+  status screen, and — over a page whose ⚙ never announced itself over the
+  bridge (`settings_shown`; an older server) — the app's own small button,
+  which `core/SettingsFallback` decides.
 - **Several servers, one in use; failover decided in `:core`.** "Connect to a
   server" is an ordered list (`core/ServerList`, stored as one JSON value; the
   old single `server_address` is read once as its only entry and still written

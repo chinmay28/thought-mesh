@@ -43,10 +43,9 @@
     <string name="shortcut_switch_phone">This phone</string>
     <string name="shortcut_switch_server">Server</string>
 
-    <!-- One-tap mode switch: the strip above the page and the launcher shortcut -->
-    <string name="strip_on_phone">On this phone</string>
-    <string name="strip_no_server">No server chosen</string>
-    <string name="strip_switch">Switch</string>
+    <!-- One-tap mode switch: the top of Settings and the launcher shortcut -->
+    <string name="where_on_phone">On this phone</string>
+    <string name="where_no_server">No server chosen</string>
     <string name="switch_to_phone">Switch to this phone</string>
     <string name="switch_to_server">Switch to %1$s</string>
     <string name="switch_to_a_server">Switch to a server</string>
@@ -119,10 +118,11 @@
     <string name="notify_stop">Stop</string>
 
     <!-- Settings -->
-    <string name="pref_cat_mode">How the app reaches Thought Mesh</string>
-    <string name="pref_mode_switch">Run Thought Mesh on this phone</string>
-    <string name="pref_mode_summary_phone">Full stack: the server and its vault are on this phone. Turn off to open a Thought Mesh that runs on another machine.</string>
-    <string name="pref_mode_summary_remote">Thin client: Thought Mesh runs on another machine and this phone opens it. Turn on to run it here.</string>
+    <string name="pref_cat_connection">Where your notes are</string>
+    <string name="pref_where_remote">Connected to a server</string>
+    <string name="pref_where_phone_summary">Thought Mesh runs here, with its vault in this app\'s private storage.</string>
+    <string name="pref_switch_to_phone_summary">Runs Thought Mesh here. Your list of servers is kept.</string>
+    <string name="pref_switch_to_server_summary">Opens the server. The notes on this phone stay where they are.</string>
     <string name="pref_cat_remote">Server on another machine</string>
     <string name="pref_address">Server address</string>
     <string name="pref_find">Find servers on this network</string>
