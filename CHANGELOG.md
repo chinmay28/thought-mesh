@@ -18,6 +18,15 @@ version; rename it to the version when cutting the release. Keep the format:
 - bullet points
 ```
 
+## Unreleased
+
+- **Linking a note no longer throws you to the top of it.** Picking a `[[`
+  suggestion, or using a toolbar button, part-way down a long note scrolled
+  the page away from where you were typing; it now stays put.
+- **The `[[` suggestions appear where you are.** They hang under the toolbar,
+  which follows you down the note, instead of sitting at the top of the editor
+  out of sight — and showing them no longer nudges the text down.
+
 ## v2026.12.26 — Settings instead of the strip
 
 - **Android: the strip above the page is gone; its job is in Settings.** The

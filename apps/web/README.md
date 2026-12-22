@@ -20,6 +20,8 @@ Notable corners:
 - `src/components/Menu.tsx` — the "…" overflow menu. Secondary actions go here
   rather than into a header row, so each screen keeps one obvious primary
   button.
+- `src/lib/autoGrow.ts` — fits the editor's textarea to its content without
+  letting the page scroll away from the caret.
 - `src/components/QuickCapture.tsx` + `src/lib/noteName.ts` — the composer the
   home page opens on. No name field: the first line of the body becomes the
   file stem, and a taken name walks " 2", " 3" … rather than stopping to ask.

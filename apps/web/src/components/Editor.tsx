@@ -1,5 +1,5 @@
 import {
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 import type { NoteInfo } from '../api/client.ts';
+import { fitToContent } from '../lib/autoGrow.ts';
 
 interface EditorProps {
   value: string;
@@ -31,12 +32,10 @@ export function Editor({ value, onChange, notes, currentPath }: EditorProps) {
   const [selected, setSelected] = useState(0);
 
   // Auto-grow: the textarea always fits its content, so the page (not the
-  // textarea) scrolls — the natural feel on phones.
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight + 2}px`;
+  // textarea) scrolls — the natural feel on phones. A layout effect, so the
+  // resize and the scroll position it preserves land before the paint.
+  useLayoutEffect(() => {
+    if (ref.current) fitToContent(ref.current);
   }, [value]);
 
   const suggestions = useMemo(() => {
@@ -81,7 +80,7 @@ export function Editor({ value, onChange, notes, currentPath }: EditorProps) {
     setLinkPrefix(null);
     const pos = open + 2 + name.length + 2;
     requestAnimationFrame(() => {
-      el.focus();
+      el.focus({ preventScroll: true });
       el.setSelectionRange(pos, pos);
     });
   };
@@ -121,7 +120,7 @@ export function Editor({ value, onChange, notes, currentPath }: EditorProps) {
     const next = value.slice(0, start) + before + selectedText + after + value.slice(end);
     onChange(next);
     requestAnimationFrame(() => {
-      el.focus();
+      el.focus({ preventScroll: true });
       el.setSelectionRange(start + before.length, start + before.length + selectedText.length);
     });
   };
@@ -142,62 +141,67 @@ export function Editor({ value, onChange, notes, currentPath }: EditorProps) {
     onChange(next);
     const delta = prefixed.length - block.length;
     requestAnimationFrame(() => {
-      el.focus();
+      el.focus({ preventScroll: true });
       el.setSelectionRange(sliceEnd + delta, sliceEnd + delta);
     });
   };
 
   return (
     <div className="editor">
-      <div className="editor__toolbar" role="toolbar" aria-label="Formatting">
-        <button type="button" className="tool" title="Wikilink" onClick={() => wrap('[[', ']]', 'Note name')}>
-          [[ ]]
-        </button>
-        <button type="button" className="tool tool--bold" title="Bold" onClick={() => wrap('**', '**', 'bold')}>
-          B
-        </button>
-        <button type="button" className="tool tool--italic" title="Italic" onClick={() => wrap('*', '*', 'italic')}>
-          I
-        </button>
-        <button type="button" className="tool" title="Inline code" onClick={() => wrap('`', '`', 'code')}>
-          {'<>'}
-        </button>
-        <button type="button" className="tool" title="Heading" onClick={() => prefixLines('## ')}>
-          H
-        </button>
-        <button type="button" className="tool" title="Bulleted list" onClick={() => prefixLines('- ')}>
-          •—
-        </button>
-        <button type="button" className="tool" title="Task" onClick={() => prefixLines('- [ ] ')}>
-          ☑
-        </button>
-        <button type="button" className="tool" title="Quote" onClick={() => prefixLines('> ')}>
-          ❝
-        </button>
-      </div>
-
-      {linkPrefix !== null && suggestions.length > 0 && (
-        <div className="editor__suggest" role="listbox" aria-label="Link to note">
-          {suggestions.map((n, i) => (
-            <button
-              key={n.path}
-              type="button"
-              role="option"
-              aria-selected={i === selected}
-              className={`chip${i === selected ? ' chip--active' : ''}`}
-              // mousedown, not click: click fires after the textarea loses
-              // focus, which closes the suggestion bar before it lands.
-              onMouseDown={(e) => {
-                e.preventDefault();
-                insertSuggestion(n.name);
-              }}
-            >
-              {n.name}
-              {n.dir && <span className="chip__dir">{n.dir}</span>}
-            </button>
-          ))}
+      {/* One sticky bar: the suggestions hang beneath the toolbar, over the
+          text, so they are in view wherever in the note the caret is and
+          showing them never pushes the text being typed down the page. */}
+      <div className="editor__bar">
+        <div className="editor__toolbar" role="toolbar" aria-label="Formatting">
+          <button type="button" className="tool" title="Wikilink" onClick={() => wrap('[[', ']]', 'Note name')}>
+            [[ ]]
+          </button>
+          <button type="button" className="tool tool--bold" title="Bold" onClick={() => wrap('**', '**', 'bold')}>
+            B
+          </button>
+          <button type="button" className="tool tool--italic" title="Italic" onClick={() => wrap('*', '*', 'italic')}>
+            I
+          </button>
+          <button type="button" className="tool" title="Inline code" onClick={() => wrap('`', '`', 'code')}>
+            {'<>'}
+          </button>
+          <button type="button" className="tool" title="Heading" onClick={() => prefixLines('## ')}>
+            H
+          </button>
+          <button type="button" className="tool" title="Bulleted list" onClick={() => prefixLines('- ')}>
+            •—
+          </button>
+          <button type="button" className="tool" title="Task" onClick={() => prefixLines('- [ ] ')}>
+            ☑
+          </button>
+          <button type="button" className="tool" title="Quote" onClick={() => prefixLines('> ')}>
+            ❝
+          </button>
         </div>
-      )}
+
+        {linkPrefix !== null && suggestions.length > 0 && (
+          <div className="editor__suggest" role="listbox" aria-label="Link to note">
+            {suggestions.map((n, i) => (
+              <button
+                key={n.path}
+                type="button"
+                role="option"
+                aria-selected={i === selected}
+                className={`chip${i === selected ? ' chip--active' : ''}`}
+                // mousedown, not click: click fires after the textarea loses
+                // focus, which closes the suggestion bar before it lands.
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  insertSuggestion(n.name);
+                }}
+              >
+                {n.name}
+                {n.dir && <span className="chip__dir">{n.dir}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
       <textarea
         ref={ref}
