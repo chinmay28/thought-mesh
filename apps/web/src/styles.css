@@ -786,17 +786,19 @@ a {
 .editor {
   margin-top: 1rem;
 }
-.editor__toolbar {
-  display: flex;
-  gap: 0.25rem;
-  overflow-x: auto;
-  padding-bottom: 0.4rem;
+.editor__bar {
   /* Stays reachable above the on-screen keyboard while the note scrolls. */
   position: sticky;
   top: 3.6rem;
   z-index: 10;
   background: color-mix(in srgb, var(--bg) 92%, transparent);
   backdrop-filter: blur(8px);
+}
+.editor__toolbar {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  padding-bottom: 0.4rem;
 }
 .tool {
   font: inherit;
@@ -826,6 +828,13 @@ a {
   gap: 0.35rem;
   overflow-x: auto;
   padding: 0.35rem 0;
+  /* Out of the flow, under the toolbar: appearing must not move the text. */
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
+  backdrop-filter: blur(8px);
 }
 .chip {
   font: inherit;
@@ -1232,7 +1241,7 @@ a {
   .tab-bar {
     display: grid;
   }
-  .editor__toolbar {
+  .editor__bar {
     top: 3.4rem;
   }
   /* 16px inputs stop iOS Safari from zooming in on focus. The zoom sticks
@@ -1750,11 +1759,11 @@ a.chip__label:hover {
   /* The editor toolbar sticks directly below the header, so its offset is the
      header's fixed part (its 0.85rem bottom padding + the brand lockup) plus
      whatever the top padding above actually resolved to. */
-  .editor__toolbar {
+  .editor__bar {
     top: calc(2.75rem + max(0.85rem, env(safe-area-inset-top)));
   }
   @media (max-width: 720px) {
-    .editor__toolbar {
+    .editor__bar {
       top: calc(2.55rem + max(0.85rem, env(safe-area-inset-top)));
     }
   }
